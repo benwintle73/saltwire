@@ -37,7 +37,7 @@ export async function createLighting(G) {
   let Wd = innerWidth, Hd = innerHeight, tier = 'high', scale = 1, first = true, calls = 0, tris = 0;
   function apply(t, s) { tier = t; scale = s; const q = TIERS[t]; U.uTier.value.set(q.lights, q.sh, q.wet, q.refl ? 1 : 0); set.setDyn(q.dyn); post.cfg.ao = q.ao; post.cfg.vol = q.vol; post.cfg.volRes = q.volRes; rain.setCount(q.rain, q.splash); refl.setOn(!!q.refl); sized(); }
   function sized() { const q = TIERS[tier], cap = Math.min(1, Math.sqrt(q.maxPx / (Wd * Hd))); const k = scale * q.scale * cap; post.resize(Wd, Hd, k, q.samples); const [w, h] = post.size; refl.resize(w, h, q.refl || .25); }
-  const gov = new Governor(R.getContext(), apply), inv = new THREE.Matrix4(); G.events.on('settings', e => { if (e.key === 'quality') gov.set(G.settings.quality); });
+  const gov = new Governor(R.getContext(), apply, G.mobile), inv = new THREE.Matrix4(); G.events.on('settings', e => { if (e.key === 'quality') gov.set(G.settings.quality); });
   function lens() { const p = G.camera.position; return U.uWet.value && inRain(p) ? TIERS[tier].lens * (.5 + .5 * Math.max(0, G.player.forward.y * 2 + .4)) : 0; }
   let wetEye = 1; const roofs = layout.boxes.filter(b => /[rR]oof/.test(b.kind + (b.part || ''))); const inRain = p => { const under = roofs.some(b => Math.abs(p.x - b.x) < b.hx && Math.abs(p.z - b.z) < b.hz && p.y < b.y); wetEye += ((under ? 0 : 1) - wetEye) * .04; return wetEye > .02; };
   function render(dt) {

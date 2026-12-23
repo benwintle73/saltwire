@@ -13,7 +13,7 @@ const BAR = 2.4, BEAT = .6;
 
 class AudioEngine {
   constructor(G) {
-    this.G = G; this.bank = new Bank(G.assetBase + 'audio/'); this.ctx = null; this.on = false; this.voices = []; this.last = new Map(); this.count = {}; this.heard = {}; /* asked for / actually started: read by tools/dev/audio */ this.loops = new Map(); this.occ = new WeakMap();
+    this.G = G; this.bank = new Bank(G.assetBase + 'audio/', G.mobile ? 24000 : 0); this.ctx = null; this.on = false; this.voices = []; this.last = new Map(); this.count = {}; this.heard = {}; /* asked for / actually started: read by tools/dev/audio */ this.loops = new Map(); this.occ = new WeakMap();
     this.room = { yard: 1, canyon: 0, tunnel: 0, warehouse: 0, hut: 0 }; this.inside = 0; this.heat = 0; this.calm = 9; this.layer = {}; this.duckGun = 0; this.duckRadio = 0; this.radioEnd = 0; this.t5 = 0; this.t10 = 0; this.rays = 0; this.impacts = 0; this.shots = 0; this.lastShot = -9; this.lastHit = -9; this.hitRank = 0; this.beatT = 0; this.pend = {}; this.fogT = rnd(12, 30); this.groanT = rnd(6, 18); this.dripT = 1; this.done = false; this.dead = false; this.barkT = {};
     this.v = new G.THREE.Vector3(); this.up = new G.THREE.Vector3(); this.fw = new G.THREE.Vector3(); this.tmp = new G.THREE.Vector3();
     const L = G.layout; this.metal = L.boxes.filter(b => /container|openWall|warehouse|hutWall/.test(b.kind)); this.lamps = L.lights.filter(l => /flood|wall|strip/.test(l.type)).map(l => ({ x: l.p[0], y: l.p[1], z: l.p[2] }));

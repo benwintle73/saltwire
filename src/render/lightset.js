@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { NL, NTILE, NSTATIC, GI, GRID, buildLights, atten, lightHash } from './lightdefs.js';
 import { NF } from './shader.js';
-const TILE = 1024, V = () => new THREE.Vector3();
+const V = () => new THREE.Vector3();
 // Owns every light: static definitions, baked light lists + GI volume, one shared shadow atlas, pooled flashes, viewmodel light rig.
 export async function createLightSet(G, U) {
+  const TILE = G.mobile ? 512 : 1024; // 4x4 shadow atlas, so 2048 px on phones
   const R = G.renderer, L = buildLights(G.layout), n = L.length, dynMax = NTILE - NSTATIC;
   const { uLP: { value: LP }, uLD: { value: LD }, uLC: { value: LC }, uLS: { value: LS }, uSM: { value: SM }, uFP: { value: FP }, uFC: { value: FC }, uVD: { value: VD }, uVC: { value: VC } } = U;
   LS.fill(-1); const cams = [];

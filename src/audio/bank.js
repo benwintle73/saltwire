@@ -4,12 +4,12 @@
 const ORDER = ['guns', 'feedback', 'handling', 'enemy', 'impacts', 'moves', 'ui', 'tails', 'ir', 'barks', 'beds1', 'beds2', 'mus_drone', 'machines', 'stings', 'world', 'drips', 'mus_pulse', 'mus_perc', 'mus_bass', 'mus_high'];
 const nap = () => new Promise(r => setTimeout(r));
 export class Bank {
-  constructor(base) { this.base = base; this.snd = new Map(); this.failed = []; this.ready = null; this.onsheet = null; }
+  constructor(base, sr) { this.sr = sr; this.base = base; this.snd = new Map(); this.failed = []; this.ready = null; this.onsheet = null; }
   load() { return this.ready ||= this._load().catch(e => { console.warn('audio bank unavailable:', e.message); }); }
   get(name) { return this.snd.get(name); }
   async _load() {
     const Off = window.OfflineAudioContext || window.webkitOfflineAudioContext; if (!Off) throw new Error('no Web Audio');
-    const r = await fetch(this.base + 'manifest.json'); if (!r.ok) throw new Error('manifest ' + r.status); const man = this.man = await r.json(), dec = new Off(1, 1, man.sr);
+    const r = await fetch(this.base + 'manifest.json'); if (!r.ok) throw new Error('manifest ' + r.status); const man = this.man = await r.json(), dec = new Off(1, 1, this.sr || man.sr);
     const names = ORDER.filter(n => man.sheets[n]).concat(Object.keys(man.sheets).filter(n => !ORDER.includes(n)));
     const files = names.map(n => fetch(this.base + man.sheets[n].file).then(q => q.ok ? q.arrayBuffer() : Promise.reject(new Error(String(q.status)))).catch(e => e));  // download in parallel, decode in priority order
     for (let i = 0; i < names.length; i++) {

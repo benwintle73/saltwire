@@ -45,7 +45,7 @@ export async function createEnemies(G) {
           if (moving || e.sink) { e.sinkP = e.sinkP || V(); e.body.commit(e.pos); if (e.sink) for (const L of e.body.lods) for (const m of L) { m.matrix.elements[13] = m.matrixWorld.elements[13] = -e.sink; } }
         }
         e.body.boost(1 + 1.6 * Math.min(1, Math.max(0, (d - 9) / 20))); // the slit shrinks below a pixel far away: keep it readable
-        const near = LOD_NEAR + (e.body.lod === 0 ? 1.5 : 0); e.body.show(d < near ? 0 : 1);
+        const near = (G.mobile ? 6 : LOD_NEAR) + (e.body.lod === 0 ? 1.5 : 0); e.body.show(d < near ? 0 : 1);
       }
       api.perf.ai += (T1 - T - api.perf.ai) * .05; api.perf.anim += (performance.now() - T1 - api.perf.anim) * .05;
     },

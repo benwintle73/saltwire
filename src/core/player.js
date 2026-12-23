@@ -30,7 +30,7 @@ export class Player {
       if (dt) { this.lookRate.x = damp(this.lookRate.x, I.dx * s / dt, 18, dt); this.lookRate.y = damp(this.lookRate.y, I.dy * s / dt, 18, dt); }
     }
     let fx = 0, fz = 0; if (ctl) { fz = (I.has('KeyW', 'ArrowUp') ? 1 : 0) - (I.has('KeyS', 'ArrowDown') ? 1 : 0); fx = (I.has('KeyD', 'ArrowRight') ? 1 : 0) - (I.has('KeyA', 'ArrowLeft') ? 1 : 0); }
-    const l = Math.hypot(fx, fz) || 1; fx /= l; fz /= l; const moving = fx || fz;
+    if (ctl && I.axis && (I.axis.x || I.axis.y)) { fx = I.axis.x; fz = I.axis.y; } const l = Math.max(1, Math.hypot(fx, fz)); fx /= l; fz /= l; const moving = fx || fz;
     if (ctl && I.hit('KeyC')) this.crouchToggle = !this.crouchToggle;
     const wantC = ctl && (this.crouchToggle || I.has('ControlLeft'));
     let c = damp(this.crouch, wantC ? 1 : 0, 13, dt); const nh = 1.78 - c * 0.62; if (c < this.crouch && physics.blockedAt(this.pos.x, this.pos.z, this.pos.y + 0.4, this.radius * .9, nh - 0.4)) c = this.crouch; this.crouch = c; this.height = 1.78 - c * 0.62;
