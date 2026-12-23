@@ -4,9 +4,9 @@ export class Input {
     this.el = el; this.keys = new Set(); this.pressed = new Set(); this.dx = this.dy = 0; this.wheel = 0; this.locked = false; this.enabled = true;
     addEventListener('keydown', e => { if (e.repeat) return; if (this.locked) { if (['Tab', 'Space', 'KeyS', 'KeyF', 'KeyD', 'KeyR', 'ControlLeft', 'AltLeft'].includes(e.code)) e.preventDefault(); this.down(e.code); } });
     addEventListener('keyup', e => this.up(e.code));
-    el.addEventListener('mousedown', e => { if (this.locked) this.down('Mouse' + e.button); });
+    el.addEventListener('mousedown', e => { if (this.locked && document.pointerLockElement !== el) this.lock(); else if (this.locked) this.down('Mouse' + e.button); });
     addEventListener('mouseup', e => this.up('Mouse' + e.button));
-    addEventListener('mousemove', e => { if (this.locked) { if (Math.abs(e.movementX) < 400 && Math.abs(e.movementY) < 400) this.look(e.movementX, e.movementY); } });
+    addEventListener('mousemove', e => { if (this.locked && document.pointerLockElement === el) { if (Math.abs(e.movementX) < 400 && Math.abs(e.movementY) < 400) this.look(e.movementX, e.movementY); } });
     addEventListener('wheel', e => { if (this.locked) this.wheel += Math.sign(e.deltaY); }, { passive: true });
     addEventListener('contextmenu', e => e.preventDefault()); addEventListener('blur', () => this.keys.clear());
     document.addEventListener('pointerlockchange', () => { this.locked = document.pointerLockElement === el; if (!this.locked) this.keys.clear(); this.onlock?.(this.locked); });

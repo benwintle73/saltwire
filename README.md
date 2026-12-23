@@ -6,7 +6,9 @@ A five-minute first-person shooter that runs in a browser, on a computer or a ph
 
 **Run it locally:** `npm start`, then open http://localhost:8080. It needs a local server because it uses ES modules. There is no build step and nothing to install beyond Node.
 
-**On a phone:** open the link and turn the phone sideways. Left thumb moves (push further to sprint), right thumb looks, buttons do the rest. Phones get lighter graphics and gentle aim help. On an iPhone, use Share, then Add to Home Screen, to play full screen.
+**Controller (PS5, PS4, Xbox):** connect it by cable or Bluetooth, open the game and press any button. Sticks move and look, R2 fire, L2 aim, Square reload (hold to use), Triangle switch, L3 sprint, Circle crouch, Cross jump, Options pause. Works on computers, iPads and phones.
+
+**On a phone or iPad:** open the link and turn it sideways. Left thumb moves (push further to sprint), right thumb looks, buttons do the rest. Phones get lighter graphics and gentle aim help. On an iPhone, use Share, then Add to Home Screen, to play full screen.
 
 **Frame rate:** Graphics is on Auto by default and lowers resolution, then detail, to hold 60 fps. Turn on "Show frame rate" in the pause menu to check. If it struggles, make sure the browser is using your graphics card (hardware acceleration on).
 
