@@ -69,7 +69,7 @@ def build(P, D):
     rows = [0, 1.4, 4.4, 7.2, 10]
     for s in (-1, 1):
         for a, b in zip(zs[:-1], zs[1:]):
-            for i, (y0, y1) in enumerate(zip(rows[:-1], rows[1:])): (M if i < 2 else T).b2((s * X, y0, a + .004), (s * (X + .12), y1, b - .004), 'paint', WL if i == 0 else WU, 0)
+            for i, (y0, y1) in enumerate(zip(rows[:-1], rows[1:])): (M if i < 2 else T).b2((s * X, y0, a + GAP), (s * (X + .12), y1, b - GAP), 'paint', WL if i == 0 else WU, 0)
             if rng.random() < .55: M.quad((s * (X - .006), 2.7, (a + b) / 2), 1.6, 2.4, 'decal', 'st_grime' if rng.random() < .6 else 'st_rust', (0, -s * P2, 0), off=0)
         for z in zs[1:-1]: M.b2((s * (X - .045), 0, z - .06), (s * X, 2.5, z + .06), 'paint', WU, 0); T.b2((s * (X - .30), 4.6, z - .02), (s * X, 10, z + .02), 'paint', WU, 0); T.b2((s * (X - .33), 4.6, z - .10), (s * (X - .30), 10, z + .10), 'paint', WU, 0); T.extrude([(0, 0), (1.2, 1.0), (0, 1.0)] if s < 0 else [(0, 0), (0, 1.0), (-1.2, 1.0)], .04, 'paint', WU, (s * (X - .28), 9.0, z))
         # pipe bank under the gallery
@@ -89,7 +89,7 @@ def build(P, D):
         n = round((b - a) / 2.05)
         for i in range(n):
             x0, x1 = a + (b - a) * i / n, a + (b - a) * (i + 1) / n
-            for k, (y0, y1) in enumerate(zip(rows[:-1], rows[1:])): (M if k < 2 else T).b2((x0 + .004, y0, ZA), (x1 - .004, y1, ZA + .1), 'paint', WL if k == 0 else WU, 0)
+            for k, (y0, y1) in enumerate(zip(rows[:-1], rows[1:])): (M if k < 2 else T).b2((x0 + GAP, y0, ZA), (x1 - GAP, y1, ZA + .1), 'paint', WL if k == 0 else WU, 0)
             i and T.b2((x0 - .02, 3.0, ZA - .22), (x0 + .02, 10, ZA), 'paint', WU, 0)
     T.b2((-1.45, 5.3, ZA), (1.45, 10, ZA + .1), 'paint', WU, 0); M.b2((-1.12, 2.5, ZA - .02), (1.12, 5.35, ZA + .06), 'paint', WU, .01)
     for s in (-1, 1): M.b2((s * 1.1, 0, ZA - .045), (s * 1.45, 5.35, ZA + .25), 'paint', YE, .012); dec(M, (s * 1.27, 1.3, ZA - .046), 2.5, .24, 'hazard', 'n', P2, off=.002)
@@ -98,7 +98,7 @@ def build(P, D):
     for a, b in ((-X, -1.95), (1.95, X)):
         n = round((b - a) / 1.97)
         for i in range(n):
-            x0, x1 = a + (b - a) * i / n, a + (b - a) * (i + 1) / n; [(M if k < 2 else T).b2((x0 + .004, y0, ZB - .1), (x1 - .004, y1, ZB), 'paint', WL if k == 0 else WU, 0) for k, (y0, y1) in enumerate(zip(rows[:-1], rows[1:]))]
+            x0, x1 = a + (b - a) * i / n, a + (b - a) * (i + 1) / n; [(M if k < 2 else T).b2((x0 + GAP, y0, ZB - .1), (x1 - GAP, y1, ZB), 'paint', WL if k == 0 else WU, 0) for k, (y0, y1) in enumerate(zip(rows[:-1], rows[1:]))]
             if .5 < i < n - .5 or 1:
                 xc = (x0 + x1) / 2; M.b2((x0 + .03, .10, ZB), (x1 - .03, 2.25, ZB + .05), 'panel', '#b9c2be', .010); M.b2((x0 + .10, .2, ZB + .045), (x1 - .10, .95, ZB + .058), 'panel', '#aab4b0', .006); [M.box((xc, .3 + k * .05, ZB + .06), (1.0, .014, .006), 'rubber', '#222222', 0) for k in range(4)]; M.b2((x1 - .24, 1.1, ZB + .05), (x1 - .20, 1.3, ZB + .075), 'steel', '#dddddd', .004)
                 if i % 3 == 1: M.quad((xc - .1, 1.72, ZB + .052), .95, .60, 'sign', ['scr_power', 'scr_tank', 'scr_engine'][i % 3 if a < 0 else (i + 1) % 3], off=.002)

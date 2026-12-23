@@ -1,8 +1,11 @@
 # Saltwire
 
-A five-minute first-person shooter that runs in a browser, on a computer or a phone. A rain-soaked shipping yard at night, two weapons, one enemy that takes cover, flanks and reacts to hits.
+A first-person shooter that runs in a browser, on a computer or a phone. Two missions of roughly five to ten minutes each, three weapons, and enemies that take cover, flank and react to hits.
 
-**Controls:** WASD move, mouse look, left button fire, right button aim, R reload, 1 / 2 or wheel switch weapon, Shift sprint, C crouch, Space jump, E use, Esc pause.
+1. **Terminal 9.** A storm at dusk. Fight through the container yard and the rail yard, get the power back on and bring the crane to life.
+2. **The Meridian.** Aboard the ship: the deck, the cargo hold, the engine room, the crew cabins and the bridge at sunrise. Bring something heavy for the Breakwaters.
+
+**Controls:** WASD move, mouse look, left button fire, right button aim, R reload, 1 / 2 / 3 or wheel switch weapon, Shift sprint, C crouch, Space jump, E use, Esc pause.
 
 **Run it locally:** `npm start`, then open http://localhost:8080. It needs a local server because it uses ES modules. There is no build step and nothing to install beyond Node.
 
@@ -16,4 +19,4 @@ Everything here is original: models (Blender scripts in `tools/blender`), textur
 
 - `docs/CONTRACT.md` how the modules fit together
 - `docs/RENDER.md` rendering, light baking and cost
-- `tools/playthrough.mjs` a scripted player that finishes the mission
+- `tools/playthrough.mjs` a scripted player that finishes either mission

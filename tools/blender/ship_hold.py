@@ -27,7 +27,7 @@ def build(P):
     for s in (-1, 1):
         W = lambda y0, y1, z0, z1, d0, d1, m, t, b=0: (M if y0 < 5 else T).b2((s * (X - d1), y0, z0), (s * (X - d0), y1, z1), m, t, b)
         for a, b in zip(zs[:-1], zs[1:]):
-            for i, (y0, y1) in enumerate(zip(rows[:-1], rows[1:])): W(y0, y1, a + .004, b - .004, -.12, 0, 'paint', WB if i == 0 else WA)
+            for i, (y0, y1) in enumerate(zip(rows[:-1], rows[1:])): W(y0, y1, a + GAP, b - GAP, -.12, 0, 'paint', WB if i == 0 else WA)
             if rng.random() < .8: M.quad((s * (X - .006), 2.6 + rng.random(), (a + b) / 2), 1.7, 2.6, 'decal', 'st_rust' if rng.random() < .75 else 'st_grime', (0, -s * P2, 0), off=0)
             if rng.random() < .6: T.quad((s * (X - .006), 6.2, (a + b) / 2), 1.8, 3.0, 'decal', 'st_rust', (0, -s * P2, 0), off=0)
         for z in zs[1:-1]:
@@ -41,7 +41,7 @@ def build(P):
         P('hold', 'extinguisher', s * (X - .04), 0, -70.6, -s * P2); P('hold', 'extinguisher', s * (X - .04), 0, -26.4, -s * P2)
     # south end wall
     for a, b in zip(np.linspace(-X, X, 9)[:-1], np.linspace(-X, X, 9)[1:]):
-        for i, (y0, y1) in enumerate(zip(rows[:-1], rows[1:])): (M if y0 < 4 else T).b2((a + .004, y0, Z1), (b - .004, y1, Z1 + .12), 'paint', WB if i == 0 else WA, 0)
+        for i, (y0, y1) in enumerate(zip(rows[:-1], rows[1:])): (M if y0 < 4 else T).b2((a + GAP, y0, Z1), (b - GAP, y1, Z1 + .12), 'paint', WB if i == 0 else WA, 0)
         T.b2((b - .02, 3.4, Z1 - .30), (b + .02, 13, Z1), 'paint', WA, 0); T.b2((b - .11, 3.4, Z1 - .34), (b + .11, 13, Z1 - .30), 'paint', WA, 0)
     for y in (4.4, 7.4, 10.4): T.b2((-X, y, Z1 - .42), (X, y + .03, Z1), 'paint', WA, 0)
     # ---- north bulkhead with the water door trunk

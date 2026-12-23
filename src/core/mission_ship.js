@@ -2,7 +2,7 @@
 import { Mission } from './mission.js';
 const ss = x => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
 export class ShipMission extends Mission {
-  CP = [[[11, 0, 58.6], 50], [[0, 0, -22.2], 0], [[0, 0, -77.6], 0], [[0, 0, -109.6], 0], [[0, 0, -134], 0], [[0, 0, -165], 0], [[0, 0, -177], 0]];
+  CP = [[[11, 0, 58.6], 50], [[0, 0, -22.2], 0], [[0, 0, -77.6], 0], [[0, 0, -109.6], 0], [[0, 0, -134], 0], [[4.2, 0, -163], 0], [[0, 0, -177], 0]];
   constructor(G, L) { super(G, L); this.D = L.doors; for (const k in this.D) this.D[k].open = 0; this.ride = null; }
   // a door is solid until it is mostly open. The level reads door.open (0 shut .. 1 open) to move the mesh.
   setDoor(id, v) { const d = this.D[id], P = this.G.physics, solid = v < .8; d.open = v; if (solid !== !!d.solid) { d.solid = solid; solid ? P.add(d) : P.remove(d); P.build(); } }

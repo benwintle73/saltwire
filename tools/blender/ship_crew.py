@@ -10,7 +10,7 @@ def panel_wall(M, b, hd=None):  # one layout wall box -> plated wall, both sides
         if lint: B(a0, a1, y0, y1, -t, t, 'panel', WC, .005); continue
         for s in (-1, 1):
             pos = x + s * t if al == 'z' else z + s * t; cabin = abs(x) > 7.5 and not (al == 'z' and s * np.sign(x) < 0 and abs(x) < 8); up = CAB[int(abs(z) // 6 + (x > 0)) % 3] if cabin and -159 < z < -141 else WC
-            B(a0 + .004, a1 - .004, .10, .95, *sorted((0, s * t)), 'panel', WD if not cabin else up, .006); B(a0 + .004, a1 - .004, 1.0, y1, *sorted((0, s * t)), 'panel', up, .006)
+            B(a0 + GAP, a1 - GAP, .10, .95, *sorted((0, s * t)), 'panel', WD if not cabin else up, .006); B(a0 + GAP, a1 - GAP, 1.0, y1, *sorted((0, s * t)), 'panel', up, .006)
     if not lint: B(c - L, c + L, 0, .11, -t - .012, t + .012, 'rubber', '#3a3f42', .004); B(c - L, c + L, .94, 1.01, -t - .008, t + .008, 'wood', '#8a5a34', .004)
 def rail(M, x, z0, z1, s):  # storm rail on a wall facing s along x
     M.cyl((x + s * .06, .98, z0), (x + s * .06, .98, z1), .018, 7, 'steel', '#e8e4da'); [M.box((x + s * .03, .98, z), (.06, .03, .03), 'steel', '#cccccc', 0) for z in np.arange(z0 + .2, z1, 1.1)]
@@ -91,7 +91,7 @@ def build(P):
     # bridge doorway seen from here
     for s in (-1, 1): D.b2((s * 1.2, 0, -166.16), (s * 1.34, 2.5, -165.80), 'steel', '#d2d6d6', .01)
     D.b2((-1.34, 2.4, -166.16), (1.34, 2.52, -165.80), 'steel', '#d2d6d6', .01); D.b2((-13.9, 0, -165.85), (-1.34, .11, -165.83), 'rubber', '#3a3f42', 0); D.b2((1.34, 0, -165.85), (13.9, .11, -165.83), 'rubber', '#3a3f42', 0)
-    for a, b in ((-13.75, -1.34), (1.34, 13.75)): n = 10; [M.b2((a + (b - a) * i / n + .004, y0, -166), (a + (b - a) * (i + 1) / n - .004, y1, -165.85), 'panel', t, .006) for i in range(n) for y0, y1, t in ((.10, .95, WD), (1.0, H, WC))]
+    for a, b in ((-13.75, -1.34), (1.34, 13.75)): n = 10; [M.b2((a + (b - a) * i / n + GAP, y0, -166), (a + (b - a) * (i + 1) / n - GAP, y1, -165.85), 'panel', t, .006) for i in range(n) for y0, y1, t in ((.10, .95, WD), (1.0, H, WC))]
     M.b2((-1.34, 2.5, -166), (1.34, H, -165.85), 'panel', WC, 0); lit(D, (0, 2.20 if 0 else 2.61, -165.80), .72, .16, 'bridge')
     # things people left lying about
     for x, z, c in ((-6.6, -147.2, '#c4561c'), (7.0, -139.3, '#33454f')): D.lathe([(.10, 0), (.16, .03), (.17, .22), (.10, .40), (.03, .46)], 9, 'tarp', c, (x, 0, z))

@@ -18,7 +18,7 @@ export class Mission {
   later(t, f) { this.timers.push({ t, f }); }
   enter(i) {
     this.stage = i; this.timers = []; this.queue = []; this.st = 0; this.flags = {}; this.hold = 0; this.holding = false; this.useT = 0; this.prompt = null; const G = this.G; G.enemies.clear(); G.events.emit('mission:stage', { stage: i, stages: this.CP.length });
-    if (i === 0 || this.respawning || G.TEST && this.jump) { G.player.spawn(this.CP[i][0], this.CP[i][1] * T); G.player.crouchToggle = false; if (this.respawning) G.weapons.refill?.(); } this.respawning = false; this.begin(i, G);
+    if (i === 0 || this.respawning || G.TEST && this.jump) { G.player.spawn(this.CP[i][0], this.CP[i][1] * T); G.player.crouchToggle = false; if (this.respawning) { G.weapons.refill?.(); G.player.safeT = G.time.t + 2.5; } } this.respawning = false; this.begin(i, G);
   }
   // hold E for t seconds inside r metres of p; returns true once
   use(dt, p, r, text, t = 1.2) { if (!this.near(p, r)) return false; this.prompt = text; this.needT = t; if (this.G.input.use) this.useT += dt; else this.useT = 0; if (this.useT < t) return false; this.useT = 0; return true; }

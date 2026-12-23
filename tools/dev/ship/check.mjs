@@ -1,6 +1,7 @@
 // node tools/shot.mjs tools/dev/ship/check.mjs --w 960 --h 540 --level 2   downloads, cost per zone, picture against colliders
 export default async ({ ev, shot }) => {
   console.log('MB', await ev(() => { const o = {}; for (const r of performance.getEntriesByType('resource')) { const k = /assets\/(mobile\/)?(\w+)\/([a-z]+)/.exec(r.name), n = k ? k[2] + ':' + k[3] : 'code'; o[n] = (o[n] || 0) + (r.encodedBodySize || r.transferSize) / 1e6; } let s = 0; for (const k in o) { s += o[k]; o[k] = +o[k].toFixed(2); } return JSON.stringify({ total: +s.toFixed(1), ...o }); }));
+  if (process.env.MB) return;
   await ev(() => { __G.test.start(0); __G.enemies.clear?.(); __G.viewScene.visible = false; });
   // picture against colliders: rays from free spots at knee, chest and eye height; only the first 5 m matter
   console.log(await ev(() => {

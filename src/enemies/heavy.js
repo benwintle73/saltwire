@@ -9,7 +9,7 @@ const { clamp, lerp } = THREE.MathUtils, R = Math.random, rr = (a, b) => a + (b 
 const t1 = V(), t2 = V(), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), UP = V(0, 1, 0);
 export const HEAVY = {
   hp: 2300, plate: { door: 430, padL: 260, padR: 240, visor: 200 }, leak: .12, soft: .45, limb: .30, open: 1.5,
-  walk: 1.35, creep: .55, girth: .50, range: 24, near: 4.5, windup: 1.35, burst: [2.3, 3.1], rest: [1.2, 1.9], rpm: 500, dmg: 7, spread: .030, sweep: .30, track: .62, mag: 72, reload: 3.6,
+  walk: 1.35, creep: .55, girth: .50, range: 24, near: 4.5, windup: 1.35, burst: [2.3, 3.1], rest: [1.2, 1.9], rpm: 500, dmg: 6, spread: .030, sweep: .30, track: .62, mag: 72, reload: 3.6,
   stagger: 1.5, staggerGap: 3.4, weakStagger: 330, bash: { reach: 2.15, wind: .6, dmg: 26, gap: 2.6 },
 };
 // armour that can come off: one bone each. Attached plates follow their parent and rattle when hit; torn ones fly, land and stay on the floor.
@@ -111,7 +111,7 @@ export class Heavy extends Enemy {
   endBurst() { this.phase = 'walk'; this.charge = 0; this.rest = rr(...HEAVY.rest); this.goT = 0; if (this.D.heavyFire === this) this.D.heavyFire = null; }
   round(kd) {
     const m = this.muzzle, G = this.G; if (this.blocked || !this.bore()) return; const H = HEAVY, a = this.fireYaw + gauss() * H.spread / this.D.mercy, p = this.aimP + gauss() * H.spread * .8, c = Math.cos(p), dir = V(-Math.sin(a) * c, Math.sin(p), -Math.cos(a) * c), org = m.clone(), grace = this.age - this.sawAt < TUNE.grace; if (grace) dir.y -= .12;
-    this.ammo--; this.stats.shots++; this.anim.shot(); this.anim.recoil.v.x -= .3; G.events.emit('enemy:fire', { enemy: this, pos: org, dir, heavy: true }); const h = G.player.health; G.combat.fire({ origin: org, dir, source: this, damage: H.dmg, muzzle: org, range: 90 }); if (G.player.health < h) this.stats.hits++;
+    this.ammo--; this.stats.shots++; this.anim.shot(); this.anim.recoil.v.x -= .3; G.events.emit('enemy:fire', { enemy: this, pos: org, dir, heavy: true }); const h = G.player.health; G.combat.fire({ origin: org, dir, source: this, damage: H.dmg * this.D.mercy, muzzle: org, range: 90 }); if (G.player.health < h) this.stats.hits++;
   }
   // a door head just in front of or over him?
   lintel() { if ((this.linT = (this.linT || 0) - 1) > 0) return this.lin; this.linT = 6; this.lin = false; const fx = this.pos.x + this.vel.x * .45, fz = this.pos.z + this.vel.z * .45; for (const q of [this.pos, t1.set(fx, 0, fz)]) for (const b of this.G.physics.near(q.x, q.z)) { const bot = b.y - b.hy; if (bot > 1.9 && bot < 2.36 && this.nav.dist(b, q.x, q.z) < .55) return this.lin = true; } return false; }

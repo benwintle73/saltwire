@@ -4,6 +4,8 @@ import level_lib as LL
 from level_lib import *
 LL.ATLAS = json.load(open(os.path.join(TEX, 'ship_atlas.json'))); TILE.update(grate=.32, chrome=1., leather=.8)
 YE, OR, RE, DK, GR, WHT, CRM, NV, GN, OX, SEA, CU = '#c9971f', '#c4561c', '#9a2a1e', '#2b2e31', '#8b9196', '#d9dcda', '#cfc9b4', '#27465e', '#3f6b52', '#6a3226', '#7f9a8c', '#b0693a'
+GAP = 0 if LO else .004  # joint between wall plates; on a small screen it only flickers
+if LO: LL.lo_seg = lambda seg, r: min(seg, 3 if r < .03 else 4 if r < .05 else 5 if r < .08 else 8 if r < .2 else 12 if r < .45 else 18 if r < .9 else 24)  # rounder than level 1: the triangle limit leaves room
 P2 = np.pi / 2; LAYOUT = json.load(open(sys.argv[1])) if len(sys.argv) > 1 and sys.argv[1].endswith('.json') else None
 def boxes(*kinds, z=None): return [b for b in LAYOUT['boxes'] if (b['kind'] in kinds or not kinds) and (z is None or z[0] <= b['z'] <= z[1])]
 def fillet(P, r, n=4):  # round the corners of a polyline

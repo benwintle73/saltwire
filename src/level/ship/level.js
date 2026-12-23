@@ -15,9 +15,10 @@ const KIND = { vent: 'vent', lashbin: ['lashbin', 'long'], barrier: 'ballast', g
 const SHARED = new Set(['winch', 'bollard', 'crate', 'spool', 'drums', 'pallets', 'forklift', 'generator']);
 
 export async function createLevel(G, progress = () => { }) {
-  const { layout } = G, group = new THREE.Group(); group.name = 'level'; let done = 0; const tick = () => progress(Math.min(.8, ++done / 52 * .8));
+  const { layout } = G, lo = G.mobile ? '_lo' : '', group = new THREE.Group(); group.name = 'level'; let done = 0; // phones load the light model set (LO=1 in tools/blender/ship_*.py)
+  const tick = () => progress(Math.min(.8, ++done / 52 * .8));
   const gl = new GLTFLoader(), url = f => G.assetBase + 'models/' + f, grab = async f => { const r = await fetch(url(f)); if (!r.ok) throw new Error(f + ' ' + r.status); return r; };
-  const load = async f => { const r = {}; (await gl.parseAsync(await inflate(await (await grab(f + '.glb.bin')).arrayBuffer()), '')).scene.traverse(o => { if (o.isMesh) { const nm = o.parent.type === 'Group' && o.parent.name ? o.parent.name : o.name; (r[nm] ||= {})[o.material.name] = o.geometry; } }); tick(); return r; };
+  const load = async f => { const r = {}; (await gl.parseAsync(await inflate(await (await grab(f + lo + '.glb.bin')).arrayBuffer()), '')).scene.traverse(o => { if (o.isMesh) { const nm = o.parent.type === 'Group' && o.parent.name ? o.parent.name : o.name; (r[nm] ||= {})[o.material.name] = o.geometry; } }); tick(); return r; };
   const [{ M, T }, C, P, ...Z] = await Promise.all([createShipMaterials(G, tick), load('level_props'), load('ship_props'), ...ZONES.map(z => load('ship_' + z)), ...ZONES.map(z => grab(`ship_${z}.json`).then(r => r.json()))]);
   const W = Object.assign({}, ...Z.slice(0, 5)), place = Object.fromEntries(ZONES.map((z, i) => [z, Z[5 + i]])), rand = rnd(31);
   for (const n in C) for (const k of ['decal', 'sign', 'lamp']) delete C[n][k]; // these use level 1's atlases, which this level does not download
@@ -75,7 +76,7 @@ export async function createLevel(G, progress = () => { }) {
   for (const s of [-1, 1]) { const o = floor('crew', M.floorCarpet, s > 0 ? 7.4 : -13.8, s > 0 ? 13.8 : -7.4, -159, -141, 'ground_cabin' + (s > 0 ? 'E' : 'W')); o.position.y = .003; o.updateMatrix(); grounds.push(o); }
 
   // ---- sea: a square grid, fine near the hull and coarse at the horizon
-  const wg = new THREE.PlaneGeometry(2, 2, 90, 90).rotateX(-HP); { const p = wg.attributes.position; for (let i = 0; i < p.count; i++) { const f = v => Math.sign(v) * (Math.abs(v) * 70 + Math.abs(v) ** 3.2 * 830); p.setXYZ(i, f(p.getX(i)), 0, f(p.getZ(i))); } wg.computeBoundingSphere(); }
+  const wg = new THREE.PlaneGeometry(2, 2, lo ? 64 : 90, lo ? 64 : 90).rotateX(-HP); { const p = wg.attributes.position; for (let i = 0; i < p.count; i++) { const f = v => Math.sign(v) * (Math.abs(v) * 70 + Math.abs(v) ** 3.2 * 830); p.setXYZ(i, f(p.getX(i)), 0, f(p.getZ(i))); } wg.computeBoundingSphere(); }
   const water = new THREE.Mesh(wg, M.water); water.name = 'water'; water.frustumCulled = false; water.castShadow = false; water.position.set(0, layout.waterY, 27); group.add(water);
 
   // the rifle in the open case, propped up so its side shows to whoever steps out of the lift

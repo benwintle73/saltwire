@@ -15,7 +15,7 @@ export class Player {
   punch(rx, ry, rz) { this.kickVel.x += rx; this.kickVel.y += ry; this.kickVel.z += rz; }
   addTrauma(a) { this.trauma = Math.min(1, this.trauma + a); }
   damage(amount, from) {
-    if (!this.alive || this.god) return; this.health -= amount; this.lastHurt = this.G.time.t; this.addTrauma(0.12 + amount * 0.008); this.punch(amount * 0.03, (Math.random() - .5) * amount * 0.05, (Math.random() - .5) * amount * 0.12);
+    if (!this.alive || this.god || this.G.time.t < (this.safeT || 0)) return; this.health -= amount; this.lastHurt = this.G.time.t; this.addTrauma(0.12 + amount * 0.008); this.punch(amount * 0.03, (Math.random() - .5) * amount * 0.05, (Math.random() - .5) * amount * 0.12);
     this.G.events.emit('player:damage', { amount, from, health: Math.max(0, this.health) });
     if (this.health <= 0) { this.health = 0; this.alive = false; this.deadT = 0; this.G.events.emit('player:death', {}); }
   }

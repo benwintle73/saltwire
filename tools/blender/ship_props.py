@@ -61,10 +61,10 @@ def craneblock():  # hook block, origin at the rope end
     M = Mesh('m_hook'); [M.cyl((x, 0, 0), (x, .3, 0), .012, 6) for x in (-.12, .12)]; M.b2((-.17, -.62, -.09), (.17, .02, .09), 'paint', YE, .03); M.b2((-.19, -.50, -.11), (.19, -.10, .11), 'paint', DK, .02); [M.quad((0, -.3, z * .112), .34, .14, 'decal', 'p_swl', (0, 0 if z > 0 else np.pi, 0)) for z in (-1, 1)]; M.cyl((0, -.62, 0), (0, -.76, 0), .045, 9)
     M.tube([(0, -.72, 0), (0, -.84, 0), (.02, -.90, 0), (.11, -.98, 0), (.12, -1.10, 0), (.03, -1.19, 0), (-.08, -1.17, 0), (-.13, -1.08, 0)], .034, 8, 'steel', '#c9a24a'); return M.bake(20, .4, None)
 def chain(name, L):  # hanging chain, origin at the top
-    M = Mesh(name); n = int(L / .085)
+    M = Mesh(name); g = 1.35 if LO else 1.; n = int(L / (.085 * g))  # phones: fewer, slightly larger links
     for i in range(n):
-        y = -.05 - i * .085; W = .026
-        P = [(W * np.cos(t), .05 * np.sin(t) + np.sign(np.sin(t)) * .012, 0) for t in np.linspace(0, 2 * np.pi, 8)[:-1]]; P += [P[0]]; M.tube([(p[0], y + p[1], 0) if i % 2 else (0, y + p[1], p[0]) for p in P], .0085, 4, 'steel', '#b9b2a8', caps=False)
+        y = (-.05 - i * .085) * g; W = .026 * g
+        P = [(W * np.cos(t), (.05 * np.sin(t) + np.sign(np.sin(t)) * .012) * g, 0) for t in np.linspace(0, 2 * np.pi, 6 if LO else 8)[:-1]]; P += [P[0]]; M.tube([(p[0], y + p[1], 0) if i % 2 else (0, y + p[1], p[0]) for p in P], .0085 * g, 4, 'steel', '#b9b2a8', caps=False)
     M.tube([(0, -L, 0), (0, -L - .08, 0), (.05, -L - .14, 0), (.05, -L - .20, 0), (0, -L - .24, 0), (-.045, -L - .20, 0)], .015, 6, 'steel', '#c9a24a'); return M.bake(8, .3, None)
 def pendant():  # caged lamp on a cable, origin at the hook, lamp 1.1 m below
     M = Mesh('m_lamp'); M.cyl((0, -.9, 0), (0, 0, 0), .009, 5, 'rubber'); M.lathe([(.03, -.88), (.06, -.92), (.17, -1.0), (.18, -1.03)][::-1], 14, 'paint', GN, capb=False, capt=False); M.lathe([(.001, -1.16), (.05, -1.14), (.07, -1.08), (.06, -1.0)], 10, 'lamp', '#ffffff', capt=False, ao=1.)
