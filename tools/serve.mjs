@@ -1,0 +1,5 @@
+// node tools/serve.mjs [port]  — static server for local play
+import http from 'http'; import fs from 'fs'; import path from 'path'; import { fileURLToPath } from 'url';
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), T = { html: 'text/html', js: 'text/javascript', mjs: 'text/javascript', css: 'text/css', json: 'application/json', png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp', wav: 'audio/wav', mp3: 'audio/mpeg', glb: 'model/gltf-binary' };
+export const serve = port => new Promise(r => { const s = http.createServer((q, a) => { const f = path.join(root, decodeURIComponent(q.url.split('?')[0]).replace(/\/$/, '/index.html')); if (!f.startsWith(root)) return a.writeHead(403).end(); fs.readFile(f, (e, d) => e ? a.writeHead(404).end() : a.writeHead(200, { 'content-type': T[f.split('.').pop()] || 'application/octet-stream', 'cache-control': 'no-store' }).end(d)); }).listen(port, '127.0.0.1', () => r(s)); });
+if (process.argv[1] === fileURLToPath(import.meta.url)) { const p = +process.argv[2] || 8080; await serve(p); console.log(`Saltwire: http://localhost:${p}`); }

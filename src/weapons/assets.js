@@ -1,0 +1,92 @@
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+// Loads the baked weapon atlases and builds the PBR materials. Everything goes through stock Physical materials (the lighting hook sits on them).
+const tex = async (G, f, srgb) => { const t = await new THREE.TextureLoader().loadAsync(G.assetBase + 'models/' + f); t.flipY = false; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = 8; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; return t; };
+
+// The GLB is stored gzipped (5.7 -> 1.7 MB); some hosts already unpack it on the way, so look at the first bytes.
+async function model(G) {
+  const r = await fetch(G.assetBase + 'models/weapons_glb.bin'); if (!r.ok) throw new Error('weapons_glb.bin ' + r.status); let b = await r.arrayBuffer(); const h = new Uint8Array(b, 0, 2);
+  if (h[0] === 0x1f && h[1] === 0x8b) b = await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+  return new GLTFLoader().parseAsync(b, '');
+}
+
+// Rain beads: a tiling film of droplets (normal + coverage), laid on as clearcoat so the metal underneath keeps its own roughness.
+function beads(size = 512) {
+  const h = new Float32Array(size * size); let s = 9; const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 150; i++) {
+    const big = r() > .88, R = big ? 6 + r() * 4 : 2.6 + r() * 3.2, cx = r() * size, cy = r() * size, sx = .85 + r() * .4, sy = .85 + r() * .4, H = R * .30;
+    for (let y = -Math.ceil(R * 1.3); y <= R * 1.3; y++) for (let x = -Math.ceil(R * 1.3); x <= R * 1.3; x++) { const d = Math.hypot(x / sx, y / sy) / R; if (d < 1) { const k = (((cy + y) | 0) + size) % size * size + (((cx + x) | 0) + size) % size; h[k] = Math.max(h[k], Math.sqrt(1 - d * d) * H); } }
+  }
+  const n = new Uint8Array(size * size * 4), m = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const i = y * size + x, X = (h[y * size + (x + 1) % size] - h[y * size + (x + size - 1) % size]) * .5, Y = (h[(y + 1) % size * size + x] - h[(y + size - 1) % size * size + x]) * .5, l = 1 / Math.hypot(X, Y, 1);
+    n.set([(-X * l * .5 + .5) * 255, (-Y * l * .5 + .5) * 255, (l * .5 + .5) * 255, 255], i * 4); const c = h[i] > 0 ? 255 : 0; m.set([c, c, c, 255], i * 4);
+  }
+  return [n, m].map(d => { const t = new THREE.DataTexture(d, size, size); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(17, 17); t.channel = 1; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true; return t; });
+}
+
+export async function loadAssets(G) {
+  const names = ['kv', 'dh', 'hand'], [glb, info, ...T] = await Promise.all([model(G), fetch(G.assetBase + 'models/weapons.json').then(r => r.json()), ...names.flatMap(n => [tex(G, `weapons_${n}_col.webp`, true), tex(G, `weapons_${n}_orm.webp`), tex(G, `weapons_${n}_nrm.webp`)])]);
+  const [bn, bm] = beads(), mats = {};
+  names.forEach((n, i) => {
+    const [col, orm, nrm] = T.slice(i * 3, i * 3 + 3), m = mats[n] = new THREE.MeshPhysicalMaterial({ name: 'weapon_' + n, map: col, aoMap: orm, roughnessMap: orm, metalnessMap: orm, normalMap: nrm, roughness: 1, metalness: 1, color: n === 'hand' ? new THREE.Color(.62, .61, .60) : new THREE.Color(.74, .73, .72).multiplyScalar(n === 'dh' ? 1.5 : 1), clearcoat: n === 'hand' ? .10 : .12, clearcoatRoughness: .52, clearcoatMap: bm, clearcoatNormalMap: bn });
+    m.normalScale.set(1, -1).multiplyScalar(n === 'hand' ? 1.1 : 1); // glTF uv: v runs down
+    m.clearcoatNormalScale.setScalar(.9); m.userData.noWet = true;
+  });
+  const nodes = {}; glb.scene.traverse(o => { if (o.name) nodes[o.name] = o; });
+  mats.led = new THREE.MeshBasicMaterial({ color: new THREE.Color(.25, 2.3, 2.9), toneMapped: true, fog: false }); mats.led.userData.noWet = true;
+  return { nodes, info, mats };
+}
+
+// Ammo readout: seven-segment-ish digits drawn as sheared bars, a tick per round, a hairline frame. Redrawn only when the count changes.
+export class Readout {
+  constructor(w, h, big) {
+    this.c = document.createElement('canvas'); this.c.width = w; this.c.height = h; this.g = this.c.getContext('2d'); this.big = big; const t = this.t = new THREE.CanvasTexture(this.c); t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.anisotropy = 8;
+    this.mat = new THREE.MeshBasicMaterial({ map: t, color: new THREE.Color(1.9, 1.9, 1.9), fog: false }); this.mat.userData.noWet = true; this.key = '';
+  }
+  digit(x, y, w, h, n) {
+    const g = this.g, t = h * .15, k = t * .42, S = [0b1110111, 0b0100100, 0b1011101, 0b1101101, 0b0101110, 0b1101011, 0b1111011, 0b0100101, 0b1111111, 0b1101111][n]; // bits: 0 top 1 topL 2 topR 3 mid 4 botL 5 botR 6 bot
+    const seg = (i, a) => { g.globalAlpha = S >> i & 1 ? 1 : .07; g.beginPath(); a.forEach((p, j) => g[j ? 'lineTo' : 'moveTo'](x + p[0], y + p[1])); g.fill(); }, m = h / 2;
+    seg(0, [[k, 0], [w, 0], [w - t, t], [k + t * .6, t]]); seg(6, [[0, h], [w - k, h], [w - k - t * .6, h - t], [t, h - t]]); seg(3, [[t * .5, m], [t, m - t / 2], [w - t, m - t / 2], [w - t * .5, m], [w - t, m + t / 2], [t, m + t / 2]]);
+    seg(1, [[0, k], [t, t + k], [t, m - t * .6], [0, m - t * .2]]); seg(4, [[0, m + t * .2], [t, m + t * .6], [t, h - t - k], [0, h - k]]); seg(2, [[w, k], [w, m - t * .2], [w - t, m - t * .6], [w - t, t + k]]); seg(5, [[w, m + t * .2], [w, h - k], [w - t, h - t - k], [w - t, m + t * .6]]); g.globalAlpha = 1;
+  }
+  draw(mag, size, reserve, state) {
+    const key = `${mag}|${reserve}|${state}`; if (key === this.key) return; this.key = key; const { g, c } = this, W = c.width, H = c.height, low = mag <= size * .25, col = low ? '#ff9a3c' : '#5ff2ff';
+    g.globalAlpha = 1; const bg = g.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#02161b'); bg.addColorStop(1, '#010a0d'); g.fillStyle = bg; g.fillRect(0, 0, W, H); g.fillStyle = 'rgba(120,240,255,.035)'; for (let y = 0; y < H; y += 4) g.fillRect(0, y, W, 1.6);
+    g.fillStyle = g.strokeStyle = col; g.lineWidth = 2.5; g.globalAlpha = .55; g.beginPath(); g.moveTo(10, 26); g.lineTo(10, 10); g.lineTo(26, 10); g.moveTo(W - 26, H - 10); g.lineTo(W - 10, H - 10); g.lineTo(W - 10, H - 26); g.stroke(); g.globalAlpha = 1;
+    if (this.big) {
+      const dh = H * .60, dw = dh * .56, x0 = W * .09, y0 = H * .20; g.save(); g.shadowColor = col; g.shadowBlur = 14; g.transform(1, 0, -.10, 1, y0 * .1 + dh * .10, 0); this.digit(x0, y0, dw, dh, Math.floor(mag / 10) % 10); this.digit(x0 + dw * 1.22, y0, dw, dh, mag % 10); g.restore();
+      const rx = W * .60; g.font = '700 21px ui-monospace,Menlo,Consolas,monospace'; g.textBaseline = 'top'; g.globalAlpha = .85; g.fillText(state === 'reload' ? 'CYCLING' : low ? 'LOW FEED' : 'KV-40', rx, H * .19); g.globalAlpha = .6; g.fillText('RES ' + String(reserve).padStart(3, '0'), rx, H * .35); g.globalAlpha = 1;
+      for (let i = 0; i < size; i++) { g.globalAlpha = i < mag ? 1 : .12; g.fillRect(rx + (i % 10) * W * .0325, H * .54 + Math.floor(i / 10) * H * .105, W * .021, H * .075); }
+      g.globalAlpha = .4; g.fillRect(W * .09, H * .88, W * .82, 2); g.globalAlpha = 1;
+    } else {
+      const dh = H * .62, dw = dh * .56; g.save(); g.shadowColor = col; g.shadowBlur = 14; this.digit(W * .12, H * .19, dw, dh, mag); g.restore();
+      for (let i = 0; i < size; i++) { g.globalAlpha = i < mag ? 1 : .13; const x = W * .54 + (i % 2) * W * .19, y = H * .19 + Math.floor(i / 2) * H * .22; g.fillRect(x, y, W * .155, H * .15); } g.globalAlpha = 1;
+    }
+    this.t.needsUpdate = true;
+  }
+}
+
+// Collimated reticle: drawn where the gun's bore direction meets the eye ray, so it behaves like a real red dot (no parallax) and sits dead centre when the gun is square.
+export function reticleMaterial(kind) {
+  const m = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
+    uniforms: { uAxis: { value: new THREE.Matrix3() }, uGlow: { value: 1 }, uScale: { value: 1 } },
+    vertexShader: 'varying vec3 vP; varying vec2 vUv; void main(){ vUv = uv; vec4 p = modelViewMatrix * vec4(position,1.); vP = p.xyz; gl_Position = projectionMatrix * p; }',
+    fragmentShader: `uniform mat3 uAxis; uniform float uGlow, uScale; varying vec3 vP; varying vec2 vUv;
+      float ln(float d, float w){ float a = fwidth(d) + 1e-6; return 1. - smoothstep(w, w + a * 1.4, d); }
+      void main(){
+        vec3 d = uAxis * normalize(vP); vec2 a = vec2(d.x, d.y) / max(-d.z, .05) / uScale; float r = length(a), ang = atan(a.y, a.x);
+        ${kind === 'carbine' ? `float k = ln(r, .0016); vec2 b = abs(a); // dot, broken ring and stadia
+        k = max(k, ln(abs(r - .030), .00045) * smoothstep(.0, .06, abs(abs(sin(ang * 2.)) - .35) ) * step(.35, abs(sin(ang * 2.))));
+        k = max(k, ln(abs(a.y), .0004) * step(.036, b.x) * step(b.x, .052)); k = max(k, ln(b.x, .0004) * step(a.y, -.036) * step(-.050, a.y));
+        vec3 c = vec3(.55, 4.2, 5.0);`
+        : `float k = ln(r, .0024); k = max(k, ln(abs(r - .052), .0008)); k = max(k, ln(abs(abs(a.x) - .052) - .008, .0001) * ln(abs(a.y), .0012)); k = max(k, ln(abs(abs(a.y) - .052) - .006, .0001) * ln(abs(a.x), .0012)); vec3 c = vec3(5.6, 2.1, .34);`}
+        float halo = exp(-r * 130.) * .02; vec2 q = vUv * 2. - 1.; float edge = ${kind === 'carbine' ? 'max(abs(q.x), abs(q.y))' : 'length(q)'}, rim = smoothstep(.80, 1., edge);
+        float sheen = smoothstep(.55, .0, abs(q.x * .7 + q.y - .75)) * .5; vec3 coat = vec3(.0004, .0010, .0013) * sheen + vec3(.0010, .0030, .0042) * rim; // clear in the middle
+        gl_FragColor = vec4(c * (k + halo) * uGlow + coat, min(1., k) * .85 + rim * .12);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  }); m.userData.noWet = true; return m;
+}

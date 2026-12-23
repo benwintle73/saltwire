@@ -1,0 +1,9 @@
+// Real game (whatever weapons / enemies are checked in): every stage, input driven, live AudioContext. Reports sounds, update cost, errors, then failure modes.
+export default async ({ page, ev }) => {
+  const r = await ev(async () => {
+    const G = __G, A = G.audio; A.resume(); await A.bank.load(); const wait = ms => new Promise(r => setTimeout(r, ms)), K = G.input.keys; let peak = 0; G.player.god = true; const real = A.update.bind(A); let cost = 0, max = 0, calls = 0; A.update = dt => { const t = performance.now(); real(dt); const c = performance.now() - t; cost += c; max = Math.max(max, c); calls++; peak = Math.max(peak, A.voices.length); };
+    const run = async (s, f) => { for (let i = 0; i < s * 60; i++) { f?.(i); G.test.step(1 / 60); if (i % 6 === 5) await wait(100); } }; const mem = [];
+    for (let s = 0; s < 5; s++) { G.test.start(s); await run(3.5, i => { K.clear(); K.add('KeyW'); if (i % 90 > 40) K.add('Mouse0'); if (i > 120) K.add('ShiftLeft'); const e = G.enemies.list.find(e => e.alive); if (e) { const p = G.player.pos; G.player.yaw = Math.atan2(p.x - e.pos.x, p.z - e.pos.z); G.player.pitch = 0; } if (i === 100) K.add('KeyR'); if (i === 130) K.add('Digit2'); if (i === 180) K.add('Digit1'); }); mem.push(s + ':' + A.voices.length + 'v heat ' + A.heat.toFixed(2) + ' layers ' + JSON.stringify(A.layer)); }
+    K.clear(); G.mission.finish(); await wait(400); return { heard: A.heard, asked: Object.keys(A.count).filter(k => !A.heard[k]), avg: cost / calls, max, peak, mem, left: A.voices.length, noBuf: Object.keys(A.count).filter(k => !A.bank.get(k)) };
+  }); console.log(JSON.stringify(r.heard)); console.log('requested but never audible (out of range):', r.asked.join(' ') || 'none', '| unknown names:', r.noBuf.join(' ') || 'none'); console.log('update avg ms', r.avg.toFixed(3), 'max', r.max.toFixed(2), 'peak voices', r.peak); r.mem.forEach(m => console.log(m));
+};

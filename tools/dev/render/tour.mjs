@@ -1,0 +1,7 @@
+// node tools/shot.mjs tools/dev/render/tour.mjs   env: ONLY=canyon,plaza  FIRE=1
+const P = { cab: [0, 9.6, 52.8, 0, 0], water: [4, -14, -47.5, .5, -.12], water2: [4, -6, -49.3, .5, -.75], water3: [4, 13, -49.3, -.9, -.6], westA: [1, -26, 34, 0, 0], eastA: [1, 24, 34, 0, 0], gateE: [0, 4.5, 52.5, -.35, 0], quay2: [4, 8, -29, .15, .03], quayL: [4, -20, -30, -.3, .03], start: [0, -3, 50, 0, .02], canyon: [1, -9.4, 33, .05, .02], tunnelE: [1, 6.6, 20.2, 1.57, 0], tunnelW: [1, -6.6, 20.6, -1.57, 0], plaza: [2, -9.5, 4, -.25, .06], hut: [3, -2.7, -8.6, 3.14, 0], warehouse: [3, 19.5, -4.5, -.35, 0], quay: [4, -3, -27, .1, .03], ground: [1, -9.4, 27, .1, -.55], lane: [1, 6.6, 33, 0, 0], ship: [4, 6, -44, -.3, .12], plaza2: [3, 12.5, -12, 1.5, .1] };
+export default async ({ ev, shot }) => {
+  const only = (process.env.ONLY || Object.keys(P).join(',')).split(','), pre = process.env.PRE || 'r_';
+  for (const k of only) { const [st, x, z, yaw, pitch] = P[k]; await ev(([st, x, z, yaw, pitch, fire]) => { const T = __G.test; T.start(st); T.step(.3); __G.player.god = true; T.pose(x, 0, z, yaw, pitch); __G.weapons.update(0); if (fire) { __G.input.keys.add('Mouse0'); T.step(.05); __G.lighting.flash({ pos: __G.player.eyePos.clone().addScaledVector(__G.player.forward, 1.1), color: '#ffb066', intensity: 34, dur: .2 }); __G.input.keys.delete('Mouse0'); } __G.enemies.list.length; T.render(1); }, [st, x, z, yaw, pitch, !!process.env.FIRE]); await shot(pre + k); }
+  console.log(await ev(() => __G.lighting.stats()));
+};

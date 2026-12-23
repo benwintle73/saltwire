@@ -1,0 +1,7 @@
+// stand-in gun, lightning, long shadows, each tier
+export default async ({ ev, shot }) => {
+  const at = (a) => ev(([st, x, z, yaw, p]) => { const T = __G.test; T.start(st); T.step(.3); __G.player.god = true; T.pose(x, 0, z, yaw, p); T.render(1); }, a);
+  if (process.env.GUN) await ev(() => { const { THREE: T, viewScene } = __G, g = new T.Group(); const m = (c, me, r) => new T.MeshStandardMaterial({ color: c, metalness: me, roughness: r }); const b = (w, h, d, x, y, z, mm) => { const o = new T.Mesh(new T.BoxGeometry(w, h, d), mm); o.position.set(x, y, z); g.add(o); }; b(.09, .13, .6, 0, 0, 0, m(0x2a2e33, .9, .38)); b(.06, .06, .5, 0, .03, -.5, m(0x555b60, 1, .25)); b(.07, .05, .3, 0, .09, 0, m(0x191b1e, 0, .5)); g.add(new T.Mesh(new T.SphereGeometry(.05, 24, 16), m(0x888888, 1, .2)).translateX(-.12).translateY(.05)); g.position.set(.2, -.2, -.6); viewScene.add(g); });
+  for (const q of (process.env.TIERS || 'high').split(',')) { await ev(q => __G.lighting.setQuality(q), q); await at([2, -9.5, 4, -.25, .02]); await shot('r_t_' + q); console.log(await ev(() => __G.lighting.stats())); }
+  await ev(() => { __G.lighting.strike(1); }); await shot('r_bolt'); await ev(() => { const G = __G, T = G.test; T.start(1); T.step(.3); G.player.god = true; G.enemies.clear(); T.pose(-9.4, 0, 33, 0, -.12); G.enemies.spawn({ type: 'rifle', pos: [-9.2, 0, 26], yaw: 0, mode: 'idle' }); G.enemies.spawn({ type: 'rifle', pos: [-11, 0, 23], yaw: 0, mode: 'idle' }); T.step(.5); T.render(3); }); await shot('r_shadow');
+};

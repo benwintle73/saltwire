@@ -1,0 +1,3 @@
+// Fixed review viewpoints, so every round compares like with like.
+export default async ({ ev, shot }) => { const only = process.env.ONLY?.split(','); await ev(() => { __G.test.start(0); __G.player.god = true; __G.test.step(1.5); });
+  for (const [n, p] of Object.entries({ gate: [-3, 0, 50, 0, 0], laneW: [-9.5, 0, 34, 0, .02], laneE: [6.5, 0, 34, 0, 0], tunnel: [4.2, 0, 20.2, Math.PI / 2, 0], plaza: [-7, 0, 3, -.15, .06], hut: [-2.7, 0, -9.2, Math.PI, 0], warehouse: [23, 0, -3.5, 0, 0], quay: [0, 0, -29, -.1, .03] })) { if (only && !only.includes(n)) continue; await ev(p => { __G.test.pose(...p); __G.test.step(.4); __G.test.pose(...p); }, p); await shot('tour_' + n); } };

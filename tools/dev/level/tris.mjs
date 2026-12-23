@@ -1,0 +1,2 @@
+// node tools/dev/level/run.mjs tools/dev/level/tris.mjs : level triangles per mesh, largest first
+export default async ({ ev }) => { console.log(await ev(() => { const r = []; let t = 0; __G.level.group.traverse(o => { if (o.isMesh) { const n = o.geometry.index.count / 3 * (o.isInstancedMesh ? o.count : 1); t += n; r.push([n, o.name, o.count || 1]); } }); return t + '\n' + r.sort((a, b) => b[0] - a[0]).slice(0, 45).map(e => e.join(' ')).join('\n'); })); };
