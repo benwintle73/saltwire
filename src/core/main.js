@@ -15,7 +15,7 @@ async function boot() {
   prog(.05, 'Terminal 9'); G.level = await createLevel(G, f => prog(.05 + f * .4, 'Stacking containers'));
   prog(.45, 'Lights'); G.lighting = await createLighting(G); prog(.6, 'Weapons'); G.weapons = await createWeapons(G); prog(.75, 'Tidewatch'); G.enemies = await createEnemies(G); prog(.88, 'Rain'); G.audio = await createAudio(G);
   G.mission = new Mission(G, layout); G.hud = new Hud(G); G.player.spawn(layout.start.p, layout.start.yaw);
-  prog(.95, 'Compiling shaders'); await G.lighting.warmup?.(); prog(1, 'Ready');
+  prog(.95, 'Compiling shaders'); await G.lighting.warmup?.(f => prog(.95 + f * .05, 'Compiling shaders')); prog(1, 'Ready');
   addEventListener('resize', resize); resize(); ui();
   if (!TEST) requestAnimationFrame(loop); G.ready = true; document.body.classList.add('ready');
 }

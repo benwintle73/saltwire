@@ -15,7 +15,7 @@ const T = {
 const O = {
   canyonW: { I: 640, vol: .5 }, canyonE: { I: 640 }, craneA: { I: 1650, r: 50, o: 50, i: 16, vol: .55 }, craneB: { I: 1150, r: 50, o: 48, i: 16, vol: .5 }, shipFlood: { I: 2300, r: 60, o: 46, i: 12, vol: .45 }, quayW: { I: 1150, o: 42, i: 12, vol: .3 }, hullW: { I: 230, r: 24, o: 89, i: 50 }, hullE: { I: 150, r: 24, o: 89, i: 50 },
   farW: { I: 230, r: 30, o: 89, i: 62 }, farE: { I: 230, r: 30, o: 89, i: 62 }, gateE: { I: 150, r: 26 }, gateFlood: { I: 640 },
-  booth: { sh: 0 }, canyonWork: { I: 340, vol: .10, o: 40, i: 16, r: 34 }, whDoor: { sh: 1, I: 60 }, whA: { I: 190, r: 24 }, whB: { I: 190, r: 24 }, hut: { I: 20, color: '#e6fff4' }, tunnelWork: { I: 380, o: 46 }, laneE: { sh: 0, I: 90, r: 20 }, signPlaza: { I: 34, r: 18 },
+  booth: { sh: 0 }, canyonWork: { I: 1000, vol: .035, o: 40, i: 16, r: 34 }, whDoor: { sh: 1, I: 60 }, whA: { I: 190, r: 24 }, whB: { I: 190, r: 24 }, hut: { I: 20, color: '#e6fff4' }, tunnelWork: { I: 380, o: 46 }, laneE: { sh: 0, I: 90, r: 20 }, signPlaza: { I: 34, r: 18 },
 };
 export function buildLights(layout) {
   let tile = 0; const out = [];

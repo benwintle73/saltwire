@@ -29,3 +29,5 @@ button{font-size:24px;font-weight:600;padding:12px 30px;border:0;background:var(
 .tape{left:50%;top:22px;transform:translateX(-50%);filter:drop-shadow(0 0 5px #35c8ff66)}.tape canvas{width:520px;height:44px;display:block}
 .vit{left:44px;bottom:40px;transform:skewX(-18deg);transition:opacity .3s}.seg{display:flex;gap:4px}.seg i{width:22px;height:11px;background:#8eeaff26;box-shadow:inset 0 0 0 1px #8eeaff55}.seg i.f{background:var(--cy);box-shadow:0 0 9px #35c8ff88}.seg i.lo{background:var(--red);box-shadow:0 0 9px #ff4b3388}
 .row .mag,.cross i,.cross b{color:#dcf8ff}.cross i,.cross b{background:#c9f5ff}.row .mag{text-shadow:0 0 16px #35c8ff77,0 1px 3px #000a}.pips i{background:#8eeaff33}.pips i.f{background:var(--cy)}.row.low .mag{text-shadow:0 0 16px #ff4b3388}
+/* soft shade so objective, radio and ammo read over bright signs */
+#hud::before{content:"";position:absolute;inset:0 0 auto 0;height:210px;background:radial-gradient(ellipse 520px 200px at 0 0,#02070ac0,transparent),radial-gradient(ellipse 380px 170px at 100% 0,#02070ab8,transparent)}

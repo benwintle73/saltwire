@@ -19,7 +19,7 @@ All of it lives in `src/render/`. Entry point: `createLighting(G)` in `lighting.
 
 There are no three.js lights. `shader.js` hooks every MeshStandard and MeshPhysical material and adds one light loop. This keeps the light count constant, so nothing recompiles at runtime.
 
-- Anchors come from `layout.lights`. Strength, cone and range per type or id are in `lightdefs.js`. Limit 24, and all 24 are in use.
+- Anchors come from `layout.lights`. Strength, cone and range per type or id are in `lightdefs.js`. Limit 25, and all 25 are in use. `vol` scales only a lamp's glow in the fog: use it when haze hides targets, so the light on the ground stays.
 - 13 static shadow maps are drawn once at load. The first 13 lights that ask for one get it; all 13 are in use, so further lamps are unshadowed (`sh: 0`).
 - The world is split into 2 m cells. Each cell lists up to 8 lights that can reach it, with visibility baked in. Mean is under 3.
 - 4 pooled flash lights serve `lighting.flash()`.
@@ -29,13 +29,21 @@ There are no three.js lights. `shader.js` hooks every MeshStandard and MeshPhysi
 
 Characters (anything not built by the level) get a cool rim light, a darker body and less haze as distance grows from 8 to 26 m. Without it they vanished against the ship at 30 m.
 
-Lamps that need a visible housing from the level: `gateE`, `hullW`, `hullE`.
+Bodies between a lamp and wet ground also darken the glow around them, so their long shadows stay visible. `canyonWork` (the work lamp in the west lane) is there mainly to cast them.
+
+The viewmodel is lit by the two strongest lamps at the player, a weak fill from the shoulder and a narrow edge light on metal, both tinted by the nearest lamp. If the gun looks flat, lower the fill in `shader.js` before touching the weapon textures.
+
+Aiming thins the fog and lifts local contrast in a circle around the screen centre (`swSight` in `post.js`).
+
+Lamps with a housing built by the level: `gateE`, `hullW`, `hullE`. `canyonWork` is a second head on an existing crate.
 
 ## Notes for other modules
 
 - Standard and Physical materials are lit and wetted automatically. `material.userData.noWet = true` opts out of wetness.
 - `mesh.castShadow` decides whether a moving object is drawn into dynamic shadows.
 - Anything that appears later must exist in the scene (hidden is fine) during `warmup()`, so its program is compiled there.
+- `lod.js` culls the container stacks per container and swaps in the light model beyond 17 m.
+- `warmup(progress)` calls back with 0 to 1 while it compiles and draws one hidden frame.
 - Mesh names matter to the mirror: `reflect.js` leaves out small props, backdrop stacks and warehouse contents by name, and swaps in the light container model.
 
 ## Tiers
@@ -60,13 +68,16 @@ Worst case, independent of machine, from `tools/dev/render/budget.mjs`:
 
 | View at high | Draw calls | Triangles | of which mirror |
 |---|---|---|---|
-| Canyon | 282 | 1.03 M | 0.17 M |
-| Plaza | 292 | 1.05 M | 0.17 M |
-| East lane (heaviest triangles) | 300 | 1.11 M | 0.20 M |
-| Quay | 192 | 0.77 M | 0.12 M |
-| Ship side | 153 | 0.50 M | 0.05 M |
+| Canyon | 298 | 0.86 M | 0.17 M |
+| Plaza | 287 | 0.75 M | 0.14 M |
+| East lane | 316 | 0.92 M | 0.20 M |
+| Quay | 189 | 0.56 M | 0.10 M |
+| Ship side | 146 | 0.44 M | 0.04 M |
+| Canyon, 7 enemies, firing | 329 | 1.11 M | 0.20 M |
+| East lane, 7 enemies, firing | 333 | 1.12 M | 0.20 M |
+| Plaza, 7 enemies, firing | 310 | 1.03 M | 0.17 M |
 
-Budget is 350 draws and 1.2 M triangles. These are fixed views with the opening enemies of each stage; a crowded fight adds roughly 10 to 40 k triangles per nearby enemy, so busy views go over: the canyon while firing, with extra enemies alive, measured 295 draws and 1.28 M triangles. The viewmodel alone is 0.13 M. Shader programs before and after play: 80 and 80, so nothing compiled after warm-up.
+Budget is 350 draws and 1.2 M triangles, so the worst case has little room left. Each enemy is up to 39 k triangles. The viewmodel is 0.09 M. Shader programs before and after play: 61 and 61, so nothing compiled after warm-up.
 
 Worst-case texture reads per lit pixel at high: 6 lights x 4 shadow taps = 24, plus about 12 for material, bounce light, light grid, rain map and environment; ground adds 5 for puddles and mirror. The typical pixel sees 2 to 3 lights, so about half of that. Fog: 13 steps x (1 noise, 1 grid, up to 4 shadow) at 1/16 of the pixels. AO: 13 depth reads at 1/4 of the pixels, plus blurs. Post: roughly 25 reads per full-resolution pixel in total.
 
@@ -88,7 +99,8 @@ Estimated GPU time at 1080p on a GTX 1660 / RTX 3050 class card, deliberately pe
 ## Tools
 
 - `node tools/shot.mjs tools/dev/render/tour.mjs` screenshots from fixed spots. `ONLY=canyon,quay`, `FIRE=1`, `PRE=name_`.
-- `tools/dev/render/read.mjs` enemies at 30 m in the darkest zones, and close character shadows.
+- `tools/dev/render/read.mjs` enemies at 26 to 30 m in every zone, and close character shadows.
 - `tools/dev/render/misc.mjs` each tier (`TIERS=low,medium`), lightning.
+- `tools/dev/render/shadow.mjs` the same frame with and without character shadows.
 - `tools/dev/render/budget.mjs` draws and triangles per pass, and a check that nothing compiles after warm-up.
 - `tools/dev/render/dbg.mjs` intermediate buffers (`BUF=refl|soft|vol|ao`).

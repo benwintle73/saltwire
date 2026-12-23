@@ -82,8 +82,8 @@ vec3 swP = (uToWorld * vec4(-vViewPosition, 1.)).xyz; mat3 swR = mat3(uToWorld);
 float swPud = 0., swExp = 0., swAO = 1.;
 if (uVM < .5) {
 #ifdef SW_WATER
-  { float t = uTime; vec2 p = swP.xz; vec2 a = texture(uNoise, p * .031 + t * vec2(.006,.011)).rg + texture(uNoise, p * .083 - t * vec2(.013,.007)).gr + .6 * texture(uNoise, p * .27 + t * vec2(-.02,.03)).rg - 1.3;
-    float far = 1. / (1. + swDist * .02); swWN = normalize(vec3(a.x * .34 * far, 1., a.y * .42 * far)); normal = normalize(swWN * swR); roughnessFactor = .07; diffuseColor.rgb = vec3(.004,.012,.015); swPud = 1.; swExp = 1.; }
+  { float t = uTime; vec2 p = swP.xz; vec2 a = texture(uNoise, p * .031 + t * vec2(.006,.011)).rg + texture(uNoise, p * .083 - t * vec2(.013,.007)).gr + .6 * texture(uNoise, p * .27 + t * vec2(-.02,.03)).rg + .35 * texture(uNoise, p * .71 + t * vec2(.05,-.04)).gr * smoothstep(40., 8., swDist) - 1.36;
+    float far = 1. / (1. + swDist * .02); swWN = normalize(vec3(a.x * .52 * far, 1., a.y * .62 * far)); normal = normalize(swWN * swR); roughnessFactor = .07; diffuseColor.rgb = vec3(.004,.012,.015); swPud = 1.; swExp = 1.; }
 #else
   #ifndef SW_NOWET
   swExp = swExposed(swP, swGN) * uWet;
@@ -124,7 +124,7 @@ material.clearcoat *= .55; // the gun rig is brighter than the yard: keep rain b
 #endif
 for (int i = 0; i < 3; i++) { SW_ADD(uVD[i].xyz, uVC[i].rgb) }
   // weak shoulder fill, tinted and scaled by the nearest lamp, so the flank turned to the eye in a reload is dark but not black
-  directLight.color = vec3(.17,.235,.265) + uVC[0].rgb * .06; directLight.direction = normalize(vec3(-.55,.62,.80)); RE_Direct(directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight); }
+  directLight.color = vec3(.40,.52,.58) + uVC[0].rgb * .12; directLight.direction = normalize(vec3(-.55,.62,.80)); RE_Direct(directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight); }
 else {
   ivec2 cell = swCell(swP); int left = uCheap > .5 ? 3 : int(uTier.x);
   for (int k = 0; k < ${GRID.k}; k++) { vec4 g = texelFetch(uGrid, ivec2(cell.x * ${GRID.k} + k, cell.y), 0) * 255.;
@@ -158,6 +158,11 @@ const INDIRECT = /* glsl */`
     vec3 soft = textureLod(uReflB, uv + sv * vec2(.13,.42), material.roughness * 2.2).rgb; vec3 sharp = min(textureLod(uRefl, uv + sv * vec2(.35,.9), .6).rgb, vec3(9.)); soft /= 1. + .9 * max(soft.r, max(soft.g, soft.b)); /* lit walls glow, lamps streak */ vec3 pr = mix(soft * 3.7, sharp * 1.15 + soft * .3, swPud);
     #endif
     vec2 eg = smoothstep(vec2(0.), vec2(.03), uv) * smoothstep(vec2(0.), vec2(.03), 1. - uv); radiance = mix(radiance, pr, eg.x * eg.y);
+    #ifdef SW_WATER
+    // open harbour: wave faces tipped to the horizon catch the city glow, and the lamps leave broken glints
+    { vec3 q = reflect(-swV, swWN); radiance += swHaze(normalize(vec3(q.x, abs(q.y) * .6 + .01, q.z))) * 1.5;
+      for (int i = 0; i < 13; i++) { vec3 tl = uLP[i].xyz - swP; float d2 = dot(tl, tl); vec3 h = normalize(tl / sqrt(d2) + swV); float nh = max(dot(swWN, h), 0.), q2 = nh * nh * (.0004 - 1.) + 1.; radiance += uLC[i].rgb / (d2 + 40.) * min(.0004 / (q2 * q2 * 3.14), 50.) * .03 * smoothstep(-.4, .4, -dot(tl / sqrt(d2), uLD[i].xyz)); } }
+    #endif
   } else {
     vec3 q = normalize(vec3(R.x, abs(R.y) + .02, R.z)); radiance = mix(radiance, swHaze(q) * 1.6, .7) ;
     if (uCheap < .5) for (int i = 0; i < 13; i++) { vec3 tl = uLP[i].xyz - swP; float d2 = dot(tl, tl), d = sqrt(d2); if (uLC[i].x + uLC[i].y + uLC[i].z < .01) continue; tl /= d; vec3 h = normalize(tl + swV); float a = max(material.roughness, .12); a *= a; float nh = max(dot(swWN, h), 0.), q2 = nh * nh * (a * a - 1.) + 1.; radiance += uLC[i].rgb / (d2 + 20.) * min(a * a / (q2 * q2 * 3.14), 60.) * .02 * smoothstep(-.3, .5, -dot(tl, uLD[i].xyz)); }
@@ -172,7 +177,7 @@ const INDIRECT = /* glsl */`
 const FOG = /* glsl */`
 gl_FragColor.rgb = min(gl_FragColor.rgb, vec3(40.));
 #if defined(STANDARD) && !defined(SW_WATER)
-if (uVM > .5) { float e = 1. - abs(dot(normal, normalize(vViewPosition))); e *= e; gl_FragColor.rgb += (uVC[0].rgb * .055 + vec3(.012,.02,.024)) * e * e * e * smoothstep(.1, .8, normal.y) * metalnessFactor; } // narrow edge light on metal only, in the lamp's own colour
+if (uVM > .5) { float e = 1. - abs(dot(normal, normalize(vViewPosition))); e *= e; gl_FragColor.rgb += (uVC[0].rgb * .09 + vec3(.02,.032,.038)) * e * e * e * smoothstep(.1, .8, normal.y) * metalnessFactor; } // narrow edge light on metal only, in the lamp's own colour
 #endif
 #ifdef USE_FOG
 if (uVM < .5) { float f = swFogAmt(swEye, swP);
