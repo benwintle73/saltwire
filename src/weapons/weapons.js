@@ -1,10 +1,10 @@
 import * as THREE from 'three';
-import { DEFS, PUMP, RELOAD, SHELLS } from './defs.js'; import { loadAssets } from './assets.js'; import { View } from './view.js'; import { createFx } from './fx.js'; import { clamp, damp, lerp, smooth, rnd } from './util.js';
+import { DEFS, KIT, PUMP, SHELLS } from './defs.js'; import { loadAssets } from './assets.js'; import { View } from './view.js'; import { createFx } from './fx.js'; import { clamp, damp, lerp, smooth, rnd } from './util.js';
 // Weapon logic: input -> fire / reload / switch / aim. Timing runs on accumulators so rates hold at any frame rate. Looks live in view.js, effects in fx.js.
 const HOLSTER = .20, DRAW = .34;
 export async function createWeapons(G) {
-  const view = new View(G, await loadAssets(G)), fx = createFx(G, view), { player: P, input: I, events: E, combat: C } = G;
-  const slots = DEFS.map(d => ({ def: d, mag: d.magSize, reserve: d.reserveMax, open: false, needPump: false }));
+  const third = G.layout?.id === 2, defs = third ? DEFS : DEFS.slice(0, 2), view = new View(G, await loadAssets(G, third), defs), fx = createFx(G, view), { player: P, input: I, events: E, combat: C } = G;
+  const slots = defs.map((d, i) => ({ def: d, own: i < 2, mag: d.magSize, reserve: d.reserveMax, open: false, needPump: false }));
   const st = { slot: 0, cd: 0, bloom: 0, shotN: 0, sinceShot: 9, adsT: 0, ads: false, reload: null, pumpT: -1, swap: null, equipT: DRAW, buffer: 0, dry: 0, autoR: 0, shiftWas: false, sprintOut: 0, climb: 0 };
   const cur = () => slots[st.slot], S = { ads: 0, reload: null, busy: false, trigger: false, mag: 0, reserve: 0, pumpT: -1 };
   const dir = new THREE.Vector3(), rt = new THREE.Vector3(), up = new THREE.Vector3(), mz = new THREE.Vector3(), ej = new THREE.Vector3(), out = {}, Y = new THREE.Vector3(0, 1, 0);
@@ -16,7 +16,7 @@ export async function createWeapons(G) {
   function cancelReload() { if (!st.reload) return; st.reload = null; view.dropMag.visible = false; view.lock = cur().open ? 1 : 0; }
   function startReload() {
     const s = cur(), d = s.def; if (st.reload || st.swap || s.mag >= d.magSize || s.reserve <= 0 || !P.alive || st.pumpT >= 0) return; st.buffer = 0; st.shiftWas = true;
-    if (d.id === 'carbine') { const k = s.mag > 0 ? 'tac' : 'empty'; st.reload = { kind: k, def: RELOAD[k], t: 0, ev: 0, done: false }; } else st.reload = { kind: 'shells', t: 0, st: 0, stop: -1, pushed: false, pump: s.needPump || s.mag === 0 };
+    if (KIT[d.id]) { const k = s.mag > 0 ? 'tac' : 'empty'; st.reload = { kind: k, def: KIT[d.id].reload[k], t: 0, ev: 0, done: false }; } else st.reload = { kind: 'shells', t: 0, st: 0, stop: -1, pushed: false, pump: s.needPump || s.mag === 0 };
     rel('start');
   }
   function stepReload(dt) {
@@ -53,18 +53,25 @@ export async function createWeapons(G) {
     if (hit) C.stats.hits++;
     const c = d.climb[Math.min(st.shotN, d.climb.length - 1) - (st.shotN >= d.climb.length ? (st.shotN - d.climb.length) % 6 : 0)], m = lerp(1, .82, a) * (1 - P.crouch * .15); P.addRecoil(c[0] * m * rnd(.94, 1.06), -c[1] * m + rnd(.0006)); const k = d.kick; P.punch(k.punch[0] * lerp(1, .6, a), rnd(k.punch[1]) * lerp(1, .6, a), rnd(k.punch[2]) * lerp(1, .6, a));
     st.shotN++; const sp = d.spread; st.bloom = Math.min(lerp(sp.maxHip - sp.hip, sp.maxAds - sp.ads, a), st.bloom + lerp(sp.bloomHip, sp.bloomAds, a));
-    view.fire(k, a); fx.muzzle(d, mz); if (d.id === 'carbine') { view.boltT = d.bolt; fx.shell(view.toWorld(view.gun.eject, ej), 0); if (!s.mag) { s.open = true; view.lock = 1; } } else { s.needPump = true; startPump(); }
+    view.fire(k, a); fx.muzzle(d, mz); if (KIT[d.id]) { view.boltT = d.bolt; fx.shell(view.toWorld(view.gun.eject, ej), d.id === 'marksman' ? 2 : 0); if (!s.mag) { s.open = true; view.lock = 1; } } else { s.needPump = true; startPump(); }
     emit('weapon:fire', { pos: mz.clone(), mag: s.mag }); st.autoR = .22;
   }
-  function swapTo(n) { if (st.swap || n === st.slot || !P.alive) return; cancelReload(); st.pumpT = -1; view.pump = 0; st.swap = { to: n, t: 0 }; st.buffer = 0; }
+  // ---- ownership. The rifle exists from the start on level 2 (so it is compiled at warm-up) but nothing can select it until it is given
+  const has = id => slots.some(s => s.own && s.def.id === id), next = d => { let n = st.slot; do n = (n + d + slots.length) % slots.length; while (!slots[n].own); return n; };
+  const fill = s => { s.mag = s.def.magSize; s.reserve = s.def.reserveMax; s.open = false; s.needPump = false; };
+  function give(id) { const n = slots.findIndex(s => s.def.id === id); if (n < 0) return false; const s = slots[n], first = !s.own; if (n !== st.slot || !st.reload) fill(s); if (!first) return true; s.own = true; E.emit('weapon:own', { id, own: true }); if (n !== st.slot) { st.swap = null; swapTo(n); if (st.swap) st.swap.show = true; } return true; }
+  function drop(id) { const n = slots.findIndex(s => s.def.id === id); if (n < 2 || !slots[n].own) return; slots[n].own = false; fill(slots[n]); if (st.swap?.to === n) st.swap = null; if (st.slot === n) { cancelReload(); st.slot = 0; st.equipT = 0; view.select(0); view.lock = slots[0].open ? 1 : 0; emit('weapon:switch'); } E.emit('weapon:own', { id, own: false }); }
+  // a new run starts without it; jumping into a later stage (tests) hands it over
+  if (third) E.on('mission:stage', e => { if (e.stage === 0 || (G.mission?.jump && e.stage === 1)) drop('marksman'); else if (G.mission?.jump) give('marksman'); });
+  function swapTo(n) { if (st.swap || n === st.slot || !slots[n]?.own || !P.alive) return; cancelReload(); st.pumpT = -1; view.pump = 0; st.swap = { to: n, t: 0 }; st.buffer = 0; }
 
   function update(dt) {
     const s0 = cur(); let s = s0, d = s.def; const alive = P.alive && !P.frozen; if (!dt) { S.ads = P.ads; return; }
     st.sinceShot += dt; st.cd -= dt; st.dry -= dt; st.buffer -= dt; if (I.firePressed && alive) st.buffer = .16;
     if (!P.alive && (st.reload || st.pumpT >= 0 || st.swap)) { cancelReload(); st.pumpT = -1; view.pump = 0; st.swap = null; st.equipT = DRAW; }
     // ---- switching
-    const sl = alive ? I.slot : null; if (sl !== null) swapTo(sl === 'next' ? (st.slot + 1) % slots.length : sl);
-    if (st.swap) { st.swap.t += dt; view.equip = 1 - clamp(st.swap.t / HOLSTER); if (st.swap.t >= HOLSTER) { st.slot = st.swap.to; st.swap = null; st.equipT = 0; st.shotN = 0; st.bloom = 0; st.cd = 0; st.sinceShot = 9; s = cur(); d = s.def; view.select(st.slot); view.lock = s.open ? 1 : 0; view.hit(0, .2, 0, .8, -.3, 0); emit('weapon:switch'); } }
+    const sl = alive ? I.slot : null; if (sl !== null) swapTo(sl === 'next' ? next(I.wheel < 0 ? -1 : 1) : sl);
+    if (st.swap) { st.swap.t += dt; view.equip = 1 - clamp(st.swap.t / HOLSTER); if (st.swap.t >= HOLSTER) { const show = st.swap.show; st.slot = st.swap.to; st.swap = null; st.equipT = 0; st.shotN = 0; st.bloom = 0; st.cd = 0; st.sinceShot = 9; s = cur(); d = s.def; view.select(st.slot); view.lock = s.open ? 1 : 0; view.hit(0, .2, 0, .8, -.3, 0); if (show) view.show(); emit('weapon:switch'); } }
     else if (st.equipT < DRAW) { st.equipT += dt; view.equip = clamp(st.equipT / DRAW); } else view.equip = 1;
     const drawn = !st.swap && st.equipT > DRAW * .72;
     // ---- reload, with cancels: a fresh sprint press or a shot before the magazine leaves the gun; anything once the new one is seated
@@ -92,7 +99,7 @@ export async function createWeapons(G) {
     S.ads = P.ads; S.reload = st.reload; S.busy = !!st.swap; S.trigger = trig && ready; S.mag = s.mag; S.reserve = s.reserve; S.pumpT = st.pumpT; view.update(dt, S); fx.update(dt);
   }
   const info = { name: '', mag: 0, reserve: 0, magSize: 0, spread: 0, reloading: false, id: '' };
-  function refill() { for (const s of slots) { s.mag = s.def.magSize; s.reserve = s.def.reserveMax; s.open = false; s.needPump = false; } cancelReload(); st.pumpT = -1; st.swap = null; st.equipT = 0; st.bloom = st.shotN = 0; view.lock = 0; view.pump = 0; for (const q of ['sway', 'rp', 'rr', 'bump', 'move']) view[q].zero(); }
+  function refill() { slots.forEach(fill); cancelReload(); st.pumpT = -1; st.swap = null; st.equipT = 0; st.bloom = st.shotN = 0; view.lock = 0; view.pump = 0; for (const q of ['sway', 'rp', 'rr', 'bump', 'move', 'heave']) view[q].zero(); }
   view.equip = 1; view.update(1 / 60, { ...S, mag: 30, reserve: 180 });
-  return { update, refill, state: st, slots, view, fx, rig: view.root, hud() { const s = cur(); info.name = s.def.name; info.mag = s.mag; info.reserve = s.reserve; info.magSize = s.def.magSize; info.spread = spread(); info.reloading = !!st.reload; info.id = s.def.id; return info; } };
+  return { update, refill, give, has, drop, state: st, slots, view, fx, rig: view.root, hud() { const s = cur(); info.name = s.def.name; info.mag = s.mag; info.reserve = s.reserve; info.magSize = s.def.magSize; info.spread = spread(); info.reloading = !!st.reload; info.id = s.def.id; return info; } };
 }

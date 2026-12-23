@@ -39,7 +39,9 @@ def walls():
         for x in (-w / 2, 0): F.strut((x, h, -t / 2), (x, h + .30, -t / 2 + .0), .04, .04, 'steel'); F.strut((x, h + .28, -t / 2), (x, h + .62, .12), .035, .035, 'steel')
         for q in (.36, .60): F.strut((-w / 2, h + q, -t / 2 + (.02 if q < .5 else .32)), (w / 2, h + q, -t / 2 + (.02 if q < .5 else .32)), .008, .008, 'steel', '#aaaaaa')
         M.merge(F, p, yaw)
-    for i in range(35): z = -49.5 + i * 3.03; panel((-30, 0, z), pi / 2, 3.03, 4, .6, i); panel((30, 0, z), -pi / 2, 3.03, 4, .6, i + 1)
+    for i in range(35): z = -49.5 + i * 3.03; panel((30, 0, z), -pi / 2, 3.03, 4, .6, i + 1)
+    for z0, z1 in ((-51, -27), (-20, 2), (9, 54.6)):  # two gateways to the rail yard
+        n = round((z1 - z0) / 3.03); [panel((-30, 0, z0 + (i + .5) * (z1 - z0) / n), pi / 2, (z1 - z0) / n, 4, .6, i + int(z1)) for i in range(n)]
     for i in range(20): panel((-28.5 + i * 3, 0, 54), pi, 3, 4, .6, i)
     for x0, n, w in ((-30, 8, 2.5), (5, 10, 2.5)):
         for i in range(n):
@@ -47,9 +49,9 @@ def walls():
             if i % 2: F.quad((0, 2.2, .205), 1.8, 1.6, 'decal', 'st_grime'); F.quad((.3, 2.2, -.205), 1.8, 1.6, 'decal', 'st_rust', (0, pi, 0))
             M.merge(F, (x, 0, 37.5))
     for x, r, z, yaw in ((-17, 'danger', 37.75, 0), (7.4, 'info', 37.75, 0), (-13, 'noaccess', 37.75, 0), (12, 'danger', 37.25, pi)): M.quad((x, 1.9, z - .045 * np.cos(yaw)), .8 if r != 'noaccess' else .5, .52 if r != 'noaccess' else .65, 'decal', r, (0, yaw, 0))
-    for z, r in ((40, 'info'), (22, 'danger'), (4, 'noaccess')): M.quad((-29.94, 1.9, z), .9, .58, 'decal', r, (0, pi / 2, 0)); M.quad((29.94, 1.9, z + 3), .9, .58, 'decal', r, (0, -pi / 2, 0))
+    for z, r in ((40, 'info'), (22, 'danger'), (4, 'noaccess')): M.quad((-29.94, 1.9, z if z > 9 else 11.4), .9, .58, 'decal', r, (0, pi / 2, 0)); M.quad((29.94, 1.9, z + 3), .9, .58, 'decal', r, (0, -pi / 2, 0))
     for s in (-1, 1):  # conduits along the walls
-        M.tube([(s * 29.90, 3.45, z) for z in np.linspace(-1, 53, 28)], .03, 6, 'steel'); M.tube([(s * 29.90, 3.36, z) for z in np.linspace(-1, 53, 28)], .02, 5, 'rubber')
+        zz = np.linspace(-1 if s > 0 else 9.5, 53, 28); M.tube([(s * 29.90, 3.45, z) for z in zz], .03, 6, 'steel'); M.tube([(s * 29.90, 3.36, z) for z in zz], .02, 5, 'rubber')
         for z in (15, 20, 33): M.box((s * 29.86, 1.5, z), (.22, .7, .5), 'paint', '#5a6a6e', .02); M.tube([(s * 29.88, 1.85, z), (s * 29.88, 3.4, z)], .022, 5, 'steel'); M.quad((s * 29.745, 1.55, z), .22, .22, 'decal', 'volt', (0, -s * pi / 2, 0))
     for i in ('farW', 'farE'): p = LT[i]['p']; M.box((p[0] + (-.06 if p[0] < 0 else .06), p[1] - .02, p[2]), (.12, .30, .4), 'steel', '#999999', .01)
     return M.bake(26, .45)  # short radius: panels are quads with corner AO only, a long one blackens whole panels
@@ -139,6 +141,9 @@ def crane():  # RTG gantry, legs and sills match the colliders
         M.quad((-2.7, H + .8, z + s * .552), 5.4, 1.07, 'decal', 'marrowtxt', (0, 0 if s > 0 else pi, 0), off=.01, tint='#3a2508'); M.quad((5.6, H + .8, z + s * .552), 1.5, 1.1, 'decal', 'n04', (0, 0 if s > 0 else pi, 0), off=.01, tint='#2b2b2b')
     for x in (-16.3, 10.9): M.b2((x - .3, H + .2, -15.5), (x + .3, H + 1.0, -4.5), 'paint', C, .03)
     M.ladder(-14.42, -4, 1.2, H + 1.5, pi / 2, cage=True); M.ladder(9.02, -16, 1.2, H + 1.5, -pi / 2, cage=True)
+    for z in (-4, -16):  # work lights under the girders and up the legs: dead until the substation is back
+        for x in np.arange(-13.6, 9, 2.2): M.sw((x, H - .05, z), (1.0, .05, .14), 'white', 'onlamp'); M.b2((x - .55, H - .03, z - .11), (x + .55, H + .01, z + .11), 'paint', DK, 0)
+        for x in (-15, 9.6): o = 1 if x < 0 else -1; [M.sw((x + o * .53, y, z + (.5 if z > -10 else -.5)), (.05, .5, .07), 'amber', 'onlamp') for y in (3.4, 6.2, 9.0, 11.8)]
     for i in ('craneA', 'craneB'): p = LT[i]['p']; z = -4 if p[2] > -10 else -16; M.b2((p[0] - .06, p[1] + .2, min(p[2], z) - .1), (p[0] + .06, H + .02, max(p[2], z) + .1), 'steel', b=.008)
     M.box((9.0, 2.72, -4), (.16, .06, .3), 'steel', b=.008); M.cyl((8.93, 2.74, -4), (8.93, 2.84, -4), .10, 12, 'paint', DK)
     lit(M, 'stat0', (-14.44, 3.7, -4.0 - 2.4), 2.2, 1.18, pi / 2); M.strut((-14.6, 3.7, -4.7), (-14.6, 3.7, -7.5), .1); return M.bake(30, 1.6)
@@ -243,11 +248,11 @@ def warehouse():
     M.cyl((19, 5.6, -25.6), (19, 5.6, -2.4), .28, 14, 'steel', '#c9cdd0'); [M.lathe([(.29, -.03), (.30, 0), (.29, .03)], 14, 'steel', '#999999', (19, 5.6, z), (pi / 2, 0, 0), capb=False, capt=False) for z in range(-24, -2, 3)]; return M.bake(26, 1.7)
 def quay():
     M = Mesh('w_quay'); C = '#c9c6be'
-    for i in range(16): x = -56 + i * 7.0; M.b2((x, -.9, -50.55), (x + 6.97, .0 if 0 else -.002, -49.95), 'concrete', ['#c9c6be', '#bdbab2'][i % 2], .03)
-    M.b2((-56, -6, -50.35), (56, -.88, -50.0), 'concrete', '#8f8d84', 0)
-    for i in range(14): x = -45 + i * 7; M.box((x, -1.5, -50.75), (1.0, 2.0, .42), 'rubber', '#9a9a9a', .06); M.quad((x + 3, -1.4, -50.565), 1.6, 1.6, 'decal', 'st_rust', (0, pi, 0)); M.cyl((x, -.35, -50.66), (x, -.35, -50.2), .06, 8)
-    M.b2((-30, -.0, -49.98), (30, .022, -49.86), 'steel', '#b0aca4', .004)
-    for x0, x1 in ((-30, 2), (16, 30)):  # chain rail with posts
+    for i in range(22): x = -98 + i * 7.0; M.b2((x, -.9, -50.55), (x + 6.97, .0 if 0 else -.002, -49.95), 'concrete', ['#c9c6be', '#bdbab2'][i % 2], .03)
+    M.b2((-98, -6, -50.35), (56, -.88, -50.0), 'concrete', '#8f8d84', 0)
+    for i in range(18): x = -73 + i * 7; M.box((x, -1.5, -50.75), (1.0, 2.0, .42), 'rubber', '#9a9a9a', .06); M.quad((x + 3, -1.4, -50.565), 1.6, 1.6, 'decal', 'st_rust', (0, pi, 0)); M.cyl((x, -.35, -50.66), (x, -.35, -50.2), .06, 8)
+    M.b2((-66, -.0, -49.98), (30, .022, -49.86), 'steel', '#b0aca4', .004)
+    for x0, x1 in ((-66, -30), (-30, 2), (16, 30)):  # chain rail with posts
         n = round((x1 - x0) / 2)
         for i in range(n + 1): x = min(x1 - .06, max(x0 + .06, x0 + i * 2)); M.cyl((x, 0, -49.8), (x, 1.1, -49.8), .035, 8, 'paint', Y); M.box((x, .012, -49.8), (.2, .02, .16), 'steel', b=0); M.lathe([(.045, 0), (.045, .03), (.001, .05)], 8, 'paint', Y, (x, 1.08, -49.8))
         M.cyl((x0, 1.05, -49.8), (x1, 1.05, -49.8), .026, 7, 'paint', Y); [M.hang((x0 + i * 2, .6, -49.8), (x0 + i * 2 + 2, .6, -49.8), .07, .013, 7, mat='steel') for i in range(n)]
@@ -386,4 +391,4 @@ if __name__ == '__main__':
         if only and f.__name__ not in only: continue
         r = f(); R += r if isinstance(r, list) else [r]
     write_glb(os.path.join(MODELS, 'level_world.glb.bin') if not only else '/tmp/level_part.glb', R)
-    if not only: json.dump(EM, open(os.path.join(MODELS, 'level_emitters.json'), 'w'))
+    if not only and not LO: json.dump(EM, open(os.path.join(MODELS, 'level_emitters.json'), 'w'))

@@ -1,23 +1,23 @@
 import * as THREE from 'three';
 import { drawFS, fsMat } from './rain.js';
-import { NL, GRID } from './lightdefs.js';
-import { NF } from './shader.js';
+import { NF, TAB, cellGLSL } from './shader.js';
 const HF = THREE.HalfFloatType, V2 = () => ({ value: new THREE.Vector2() }), T = () => ({ value: null });
 const DEP = `uniform highp sampler2D tDepth; uniform vec2 uNF; float lin(float z){ return uNF.x * uNF.y / (uNF.y - z * (uNF.y - uNF.x)); }`;
-export function createPost(G, U) {
+export function createPost(G, U, grids) {
+  const { GRID } = grids;
   const R = G.renderer, rt = (o = {}) => new THREE.WebGLRenderTarget(4, 4, { type: HF, depthBuffer: false, ...o });
   const depthTexture = new THREE.DepthTexture(4, 4, THREE.UnsignedIntType); const world = rt({ depthBuffer: true, depthTexture, samples: 4 }), view = rt({ depthBuffer: true, samples: 4 }), vol = [rt(), rt()], ao = [rt({ type: THREE.UnsignedByteType }), rt({ type: THREE.UnsignedByteType })], NB = 6, dn = Array.from({ length: NB }, () => rt()), up = Array.from({ length: NB - 1 }, () => rt()), ana = [rt(), rt()];
-  const uNF = { value: new THREE.Vector2(.05, 400) }, uP = { value: new THREE.Vector4() }, uRot = { value: new THREE.Matrix4() }, pick = {}; for (const k of ['uLP', 'uLD', 'uLC', 'uLS', 'uSM', 'uDynW', 'uFP', 'uFC', 'uGrid', 'uShadow', 'uNoise', 'uTime']) pick[k] = U[k];
+  const uNF = { value: new THREE.Vector2(.05, 400) }, uP = { value: new THREE.Vector4() }, uRot = { value: new THREE.Matrix4() }, pick = {}; for (const k of ['uTab', 'uSplit', 'uRoomC', 'uDynW', 'uFP', 'uFC', 'uGrid', 'uShadow', 'uNoise', 'uTime']) pick[k] = U[k];
   // ---- volumetric in-scattering: fog and rain lit by the real lights through the real shadow maps ----
-  const mVol = fsMat(/* glsl */`${DEP} uniform vec4 uP; uniform mat4 uRot; uniform vec4 uLP[${NL}], uLD[${NL}], uLC[${NL}], uLS[${NL}], uFP[${NF}], uFC[${NF}]; uniform mat4 uSM[16]; uniform vec3 uDynW; uniform sampler2D uGrid, uNoise; uniform highp sampler2DShadow uShadow; uniform float uTime, uSteps; varying vec2 vUv;
-    float tile(int t, vec3 p){ vec4 q = uSM[t] * vec4(p, 1.); q.xyz /= q.w; if (q.w <= 0. || any(greaterThan(abs(q.xy - .5), vec2(.498)))) return 1.; return textureLod(uShadow, vec3((q.xy + vec2(float(t & 3), float(t >> 2))) * .25, q.z - .0002), 0.); }
+  const mVol = fsMat(/* glsl */`${DEP} uniform vec4 uP; uniform mat4 uRot; ${TAB} uniform vec4 uFP[${NF}], uFC[${NF}], uRoomC[2]; uniform float uSplit; uniform vec3 uDynW; uniform sampler2D uGrid, uNoise; uniform highp sampler2DShadow uShadow; uniform float uTime, uSteps; varying vec2 vUv;
+    float tile(int t, vec3 p){ vec4 q = swTM(t) * vec4(p, 1.), r = TR(t); q.xyz /= q.w; if (q.w <= 0. || any(greaterThan(abs(q.xy - .5), vec2(.498)))) return 1.; return textureLod(uShadow, vec3(q.xy * r.z + r.xy, q.z - .0002), 0.); }
     void main(){ float z = lin(textureLod(tDepth, vUv, 0.).r); vec3 vd = vec3((vUv.x * 2. - 1.) * uP.x, (vUv.y * 2. - 1.) * uP.y, -1.); float il = length(vd); vec3 rd = normalize(mat3(uRot) * vd), ro = uRot[3].xyz; float D = min(z * il, 62.);
       float j = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056,.00583715)))); vec3 S = vec3(0.); float n = uSteps, prev = 0., tr = 1.;
       for (float i = 0.; i < n; i++) { float u = (i + j) / n, t = D * u * mix(u, 1., .35), dt = t - prev; prev = t; vec3 p = ro + rd * t; if (p.y < -2.5) break;
         float dens = (.0065 + .012 * exp(-max(p.y, 0.) * .30)) * (.45 + 1.1 * textureLod(uNoise, p.xz * .021 + p.y * .03 + uTime * vec2(.006, .003), 0.).r); vec3 L = vec3(0.);
-        ivec2 cell = clamp(ivec2(floor((p.xz - vec2(${GRID.o[0]}.,${GRID.o[1]}.)) / ${GRID.cell}.)), ivec2(0), ivec2(${GRID.w - 1}, ${GRID.h - 1})); vec4 g = texelFetch(uGrid, ivec2(cell.x * ${GRID.k}, cell.y), 0) * 255.;
-        for (int k = 0; k < 4; k++) { int a = int(g[k] + .5); if (a >= ${NL}) break; vec3 tl = uLP[a].xyz - p; float d2 = dot(tl, tl), d = sqrt(d2), r = uLP[a].w; if (d > r) continue; tl /= d; float w = 1. - d2 * d2 / (r * r * r * r), s = smoothstep(uLD[a].w, uLC[a].w, -dot(tl, uLD[a].xyz)); if (s < .002) continue; int ti = int(uLS[a].x); float sh = ti >= 0 ? tile(ti, p) : 1.; if (sh > 0. && uLS[a].y >= 0.) sh = min(sh, mix(1., tile(int(uLS[a].y), p), uDynW[int(uLS[a].y) - 13]));
-          float c = dot(rd, tl), ph = .034 + .07 * pow(max(c, 0.), 3.) + .17 * pow(max(c, 0.), 14.); L += uLC[a].rgb * uLS[a].z * s * w * w * sh * ph / (d2 + 1.6); }
+        vec3 wp = p; dens *= p.z < uSplit ? uRoomC[1].w : uRoomC[0].w; ivec2 cell = ${cellGLSL(grids)}; vec4 g = texelFetch(uGrid, ivec2(cell.x * ${GRID.k}, cell.y), 0) * 255.;
+        for (int k = 0; k < 4; k++) { int a = int(g[k] + .5); if (a >= NL) break; vec4 lp = LP(a), ld = LD(a), lc = LC(a), ls = LS(a); vec3 tl = lp.xyz - p; float d2 = dot(tl, tl), d = sqrt(d2), r = lp.w; if (d > r) continue; tl /= d; float w = 1. - d2 * d2 / (r * r * r * r), s = smoothstep(ld.w, lc.w, -dot(tl, ld.xyz)); if (s < .002) continue; int ti = int(ls.x); float sh = ti >= 0 ? tile(ti, p) : 1.; if (sh > 0. && ls.y >= 0.) sh = min(sh, mix(1., tile(int(ls.y), p), uDynW[int(ls.y)]));
+          float c = dot(rd, tl), ph = .034 + .07 * pow(max(c, 0.), 3.) + .17 * pow(max(c, 0.), 14.); L += lc.rgb * ls.z * s * w * w * sh * ph / (d2 + 1.6); }
         for (int k = 0; k < ${NF}; k++) if (uFC[k].w > 0.) { vec3 tl = uFP[k].xyz - p; L += uFC[k].rgb * .07 / (dot(tl, tl) + .8); }
         S += L * dens * dt * tr; tr *= exp(-dens * dt); }
       gl_FragColor = vec4(min(S, vec3(12.)), z); }`, { ...pick, tDepth: { value: depthTexture }, uNF, uP, uRot, uSteps: { value: 14 } });
@@ -55,7 +55,7 @@ ${COMP} uniform sampler2D tB, tA, uNoise; uniform vec2 uRes, uSrc; uniform float
       vec3 b = texture2D(tB, uv).rgb, a = texture2D(tA, uv).rgb; col = mix(col, b, .085 + .05 * m) + b * .035 + a * vec3(.35, .62, 1.) * .16;
       { float k = 1. - swSight(uv); vec3 lo = b; col = max(mix(col, col + (col - lo) * .8 - lo * .12, k), col * .35); } /* local contrast in the sight */ col *= uExp; float v = 1. - smoothstep(.12, .78, r2 * 1.35) * .52; col *= v;
       // grade: pull highlights amber, shadows navy/teal, keep a readable floor
-      vec3 t = curve(col * .92); float l = dot(t, vec3(.2126,.7152,.0722)); t = mix(vec3(l), t, 1.12); t *= mix(vec3(.90,1.01,1.07), vec3(1.05,1.,.93), smoothstep(.05, .62, l)); t = max(t, 0.); t += vec3(.0030,.0072,.0100) * (1. - smoothstep(0., .22, l));
+      vec3 t = curve(col * .92); t = mix(t, t * t * (3. - 2. * t), .22); float l = dot(t, vec3(.2126,.7152,.0722)); t = mix(vec3(l), t, 1.12); t *= mix(vec3(.90,1.01,1.07), vec3(1.05,1.,.93), smoothstep(.05, .62, l)); t = max(t, 0.); t += vec3(.0030,.0072,.0100) * (1. - smoothstep(0., .22, l));
       t = mix(t, t * vec3(1.25,.42,.36) + vec3(.05,0.,0.) * r2, uHurt * smoothstep(.05, .5, r2));
       t = mix(t * 12.92, 1.055 * pow(max(t, 1e-5), vec3(1. / 2.4)) - .055, step(.0031308, t)); vec2 np = gl_FragCoord.xy / 256. + fract(uTime * vec2(7.13, 3.71)) * 3.; float g = texture2D(uNoise, np).a - .5; t += g * (.030 - .018 * l) ; gl_FragColor = vec4(t, 1.); }`,
     { ...cu, tDepth: { value: depthTexture }, uNF, tB: { value: up[0].texture }, tA: { value: ana[1].texture }, uNoise: U.uNoise, uRes: V2(), uSrc: V2(), uTime: U.uTime, uExp: { value: 1.42 }, uLens: { value: .5 }, uHurt: { value: 0 }, uSharp: { value: 0 } });

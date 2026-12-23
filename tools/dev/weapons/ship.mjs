@@ -1,0 +1,24 @@
+// Marksman and the level 2 effects in the real game.  SET=gun,old,fx,own,yard node tools/shot.mjs tools/dev/weapons/ship.mjs --level 2 --w 960 --h 540
+export default async ({ ev, shot }) => {
+  const sets = (process.env.SET || 'gun').split(','), step = s => ev(s => __G.test.step(s, 1 / 60), s), key = (k, on) => ev(([k, on]) => on ? __G.input.down(k) : __G.input.up(k), [k, on]), tap = async k => { await key(k, 1); await step(.02); await key(k, 0); };
+  await ev(() => { const G = __G; G.player.god = true; G.test.start(0); G.enemies.clear(); G.mission.queue.length = 0; G.mission.timers.length = 0; G.test.step(.5); });
+  const at = (...p) => ev(p => { __G.mission.tick = () => { }; __G.enemies.clear(); __G.mission.queue.length = 0; __G.test.pose(...p); __G.test.step(.6); }, p), emit = (n, o) => ev(([n, o]) => { __G.events.emit(n, o); }, [n, o]);
+  const spots = { deck: [2, 0, 50, .1], hold: [0, 0, -44, .1], engine: [-7, 0, -80, .15], crew: [6, 0, -141.5, 0], bridge: [0, 0, -172, 0] };
+  if (sets.includes('own')) console.log(JSON.stringify(await ev(() => {
+    const G = __G, W = G.weapons, o = {}, tap = k => { G.input.down(k); G.test.step(.02); G.input.up(k); G.test.step(.9); }; G.mission.tick = () => { }; o.start = [W.has('marksman'), W.hud().id]; tap('Digit3'); o.key3 = W.hud().id; tap('KeyQ'); o.q1 = W.hud().id; tap('KeyQ'); o.q2 = W.hud().id; G.input.wheel = -1; G.test.step(.02); G.test.step(.9); o.wheel = W.hud().id; tap('Digit1');
+    W.give('marksman'); G.test.step(1); o.given = [W.has('marksman'), W.hud().id, W.hud().mag]; tap('KeyQ'); o.q3 = W.hud().id; tap('KeyQ'); o.q4 = W.hud().id; tap('Digit3'); W.slots[2].mag = 2; W.refill(); o.respawn = [W.has('marksman'), W.hud().mag, W.hud().id]; W.refill(); G.mission.start(0); G.test.step(1); o.restart = [W.has('marksman'), W.hud().id]; o.programs = G.renderer.info.programs.length; return o; })));
+  if (sets.includes('gun')) { await ev(() => { __G.weapons.give('marksman'); __G.test.step(2.6); }); for (const z of (process.env.Z || 'deck,hold,engine,crew,bridge').split(',')) { await at(...spots[z]); await shot('m_' + z); await key('Mouse2', 1); await step(.7); await shot('m_' + z + '_ads'); await key('Mouse2', 0); await step(.5); } }
+  if (sets.includes('old')) for (const z of (process.env.Z || 'deck,crew').split(',')) { await at(...spots[z]); await tap('Digit1'); await step(1); await shot('o_' + z + '_kv'); await tap('Digit2'); await step(1); await shot('o_' + z + '_dh'); await ev(() => { __G.weapons.slots[1].mag = 2; }); await tap('KeyR'); await step(.7); await shot('o_' + z + '_dhr'); await step(4); await tap('Digit1'); await step(1); await ev(() => { __G.weapons.slots[0].mag = 9; }); await tap('KeyR'); await step(.6); await shot('o_' + z + '_kvr'); await step(2); }
+  if (sets.includes('fx')) {
+    const p0 = await ev(() => __G.renderer.info.programs.length), S = (process.env.FX || 'sea,door,open,valve,engines,plate,lift').split(',');
+    if (S.includes('sea')) { await ev(() => { window.__rnd = Math.random; }); await at(9.5, 0, 50, -.75); await ev(() => { Math.random = () => .55; __G.weapons.fx.world.sea(); __G.test.step(1 / 60); Math.random = __rnd; }); await step(.75); await shot('f_sea'); }
+    if (S.includes('door')) { await at(0, 0, -70.5, 0); await emit('door:start', { id: 'water', pos: [0, 1.4, -76] }); await step(4); await shot('f_door1'); await step(9); await shot('f_door2'); }
+    if (S.includes('open')) { await at(0, 0, -70.5, 0); await emit('door:open', { id: 'water', pos: [0, 1.4, -76] }); await step(.35); await shot('f_open'); }
+    if (S.includes('valve')) { await at(-9, 0, -105, .85); await emit('valve:shut', { n: 0, p: [-12.4, 0, -108] }); await step(.9); await shot('f_valve'); }
+    if (S.includes('engines')) { await at(-6.5, 0, -90, -.35); await emit('mission:engines', { on: false }); await step(2.4); await shot('f_engines'); }
+    if (S.includes('plate')) { await at(0, 0, -44, 0); await emit('heavy:plate', { pos: { x: 0, y: 1.4, z: -47.4 } }); await step(.1); await shot('f_plate'); await emit('heavy:windup', { pos: { x: 0, y: 0, z: -47.4 } }); await step(.5); await shot('f_windup'); await emit('heavy:stagger', { pos: { x: 0, y: 0, z: -47.4 } }); await step(.07); await shot('f_stagger'); }
+    if (S.includes('lift')) { await at(0, 0, -22.2, 0); await emit('lift:move', { dz: 0 }); await step(1); await shot('f_lift'); await emit('lift:stop', {}); await step(.4); await shot('f_liftstop'); }
+    console.log('new programs', await ev(p => __G.renderer.info.programs.length - p, p0));
+  }
+  if (sets.includes('yard')) { await at(-57, 0, -35.5, 1.15); await emit('mission:power', { on: true, p: [-60, 0, -39.3] }); for (const [i, t] of [.3, .3, .9].entries()) { await step(t); await shot('f_power' + i); } await at(-2.7, 0, -7.6, 0); await emit('mission:dead', { p: [-2.7, 0, -9.6] }); await step(.05); await shot('f_dead'); await step(.9); await shot('f_dead2'); }
+};

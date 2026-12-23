@@ -17,6 +17,7 @@ def cont_uv(L, short=False):
     def auto(v, n): a = int(np.argmax(np.abs(n))); return f('T' if a == 1 else ('E' if n[0] > 0 else 'W') if a == 0 else ('D' if n[2] > 0 else 'F'))(v, n)
     return f, auto
 def corr(L0, L1, pitch, dep, flat=.27, slope=.23):  # trapezoid wave: list of (s, depth)
+    if LO and pitch in (.30, .4): pitch *= 2  # wall and roof cladding
     n = max(1, round((L1 - L0) / pitch)); p = (L1 - L0) / n; o = []
     for i in range(n): a = L0 + i * p; o += [(a, 0), (a + p * flat, 0), (a + p * (flat + slope), -dep), (a + p * (2 * flat + slope), -dep)]
     return o + [(L1, 0)]
@@ -42,7 +43,7 @@ def container(name, L, lod=0, short=False):
     M = Mesh(name); f, au = cont_uv(L, short); h = L / 2; H = 2.59; W = 1.219; k = dict(mat='cont')
     if lod == 1:
         for sx in (-1, 1):
-            sd = 'E' if sx > 0 else 'W'; S = corr(-h + .1, h - .1, .55, .045, .3, .2); sheet(M, lambda s, d, r: (sx * (W - .01 + d), r, s), S, (.12, 2.48), sx < 0 and False or sx > 0, uv=f(sd), **k)
+            sd = 'E' if sx > 0 else 'W'; S = corr(-h + .1, h - .1, 1.1 if LO else .55, .045, .3, .2); sheet(M, lambda s, d, r: (sx * (W - .01 + d), r, s), S, (.12, 2.48), sx < 0 and False or sx > 0, uv=f(sd), **k)
             for y in (.07, 2.53): M.b2((sx * W - sx * .1, y - .07, -h), (sx * W, y + .06, h), 'cont', b=0, uv=au)
             for z in (-1, 1): M.b2((sx * W, 0, z * h), (sx * (W - .15), H, z * (h - .15)), 'cont', b=0, uv=au)
         M.add([(-W, H - .02, -h), (-W, H - .02, h), (W, H - .02, h), (W, H - .02, -h)], [[0, 1, 2, 3]], uv=f('T'), **k)
@@ -238,7 +239,7 @@ def walllamp():  # caged bulkhead lamp facing +z, lens at origin
     for x in (-.12, 0, .12): M.tube([(x, .13, -.05), (x, .12, .09), (x, -.08, .09), (x, -.11, -.05)], .008, 4, 'steel')
     M.tube([(-.16, .0, -.05), (-.15, .0, .09), (.15, .0, .09), (.16, .0, -.05)], .008, 4, 'steel'); M.tube([(0, .13, -.11), (0, .8, -.115)], .014, 5, 'steel'); return M.bake(24, .4, None)
 def razor():  # 3 m of concertina wire along x, base y=0
-    M = Mesh('razor'); n = 9; seg = 10; P = []
+    M = Mesh('razor'); n = 9; seg = 5 if LO else 10; P = []
     for i in range(n * seg + 1): t = i / seg; a = t * 2 * np.pi; r = .24; P.append((-1.5 + t * 3 / n + .05 * np.sin(a * 2), .25 + r * np.sin(a), r * np.cos(a)))
     P = np.array(P); V, F = [], []
     for i, p in enumerate(P): c = np.array([p[0], .25, 0]); d = (p - c); d[0] = 0; d /= np.linalg.norm(d); w = .022 if i % 2 else .009; V += [p - d * w, p + d * w]

@@ -122,7 +122,7 @@ def decals():
     im, d = new(300, 400, (46, 88, 96, 255)); text(d, (150, 60), 'LOW TIDE', F(FB, 50), W, 'mm'); [d.arc([40, 120 + i * 40, 260, 260 + i * 40], 200, 340, fill=W, width=10) for i in range(4)]; text(d, (150, 360), 'UNION MEET 21:00', F(FD, 26), W, 'mm'); A.add('poster', wear(im, .9, .98))
     im, d = new(256, 256, (148, 104, 58, 255)); d.line([128, 0, 128, 256], fill=(180, 150, 100, 255), width=36); text(d, (20, 215), 'THIS SIDE UP', F(FD, 22), K); A.add('carton', wear(im, .97, 1)); im, d = new(512, 256, (60, 62, 64, 255)); [d.rectangle([i * 32 + 6, 12, i * 32 + 25, 243], fill=(8, 9, 10, 255)) for i in range(16)]; A.add('grate', im)
     A.pack().save(f'{OUT}/level_decals.webp', quality=86, method=5, exact=True); return A.r
-# ---- ground maps. world rect x -30..30, z -50..54, row 0 = north. paint = rgb(white, yellow, joints); world = rgb(puddle, AO, tone)
+# ---- ground maps, row 0 = north. paint x -30..30, z -50..54 = rgb(white, yellow, joints); world x -66..30, z -50..54 = rgb(puddle, AO, tone). The rail yard part comes from rail()
 DR = [(-9.8, 26), (-9.8, 10), (6.5, 29), (6.5, 11), (-2.5, 47), (-6.5, -4), (6.5, -11), (-12, -21), (12, -27), (2, -36), (-10, -44), (14, -38), (-26, 27), (25, 14), (24.5, 32)]
 def ground(L):
     X0, Z0, WX, WZ = -30, -50, 60, 104; W = 2048; H = int(W * WZ / WX); k = W / WX; px = lambda x, z: ((x - X0) * k, (z - Z0) * k); w_, y_, b_ = (Image.new('L', (W, H)) for _ in range(3)); dw, dy, db = map(ImageDraw.Draw, (w_, y_, b_))
@@ -165,7 +165,22 @@ def ground(L):
     depth = f + .20 * rut + .26 * low + .05 * np.exp(-(((zz + 48) % 5.2 - .3) / .4) ** 2) * (zz < 4.8) + .05 * G(occ, 1.2); depth -= .5 * ss(16.4, 17.6, xx) * ss(-25.6, -24.6, zz) * ss(-2.2, -3.4, zz)
     depth[(np.abs(xx + 2.7) < 1.9) & (np.abs(zz + 9.4) < 1.9)] -= .5; depth[(np.abs(xx + 1.3) < 6) & (np.abs(zz - 20.2) < 1.15)] -= .35; pud = N.gaussian_filter(ss(.66, .88, depth), .8)
     sm = lambda i: np.asarray(i.resize((w, h), Image.LANCZOS)) / 255.; tone = sm(patches) + (u(noise(h, w, 1.8)) - .5) * .30 - sm(ty) * .38 * (.4 + .6 * n2) - .22 * ss(.80, .95, u(noise(h, w, 1.7, 14)))
-    im8(np.stack([pud, ao, np.clip(tone, 0, 1)], -1)).save(f'{OUT}/level_ground_world.webp', quality=80, method=5); print('puddle cover', (pud > .5).mean())
+    im8(np.concatenate([rail(L, q, h), np.stack([pud, ao, np.clip(tone, 0, 1)], -1)], 1)).save(f'{OUT}/level_ground_world.webp', quality=80, method=5); print('puddle cover', (pud > .5).mean())
+RX = (-66, -30); TRACKS = (-40, -46.5, -53)
+def rail(L, q, h):  # x -66..-30: water stands in the walkways between the tracks and in the wheel ruts at the two crossings
+    global rng; rng = np.random.default_rng(17); w = int(round((RX[1] - RX[0]) * q)); zz, xx = np.mgrid[:h, :w]; xx = xx / q + RX[0]; zz = zz / q - 50; f = u(noise(h, w, 3.2, 14)) * .86 + u(noise(h, w, 1.3, 26)) * .14
+    occ, tall = Image.new('L', (w, h)), Image.new('L', (w, h)); do, dl = ImageDraw.Draw(occ), ImageDraw.Draw(tall)
+    for b in L['boxes']:
+        if b['y'] - b['hy'] > .35 or b['kind'] in ('quayRail', 'fence'): continue
+        c, s = np.cos(b['yaw']), np.sin(b['yaw']); P = [((b['x'] + lx * c + lz * s - RX[0]) * q, (b['z'] - lx * s + lz * c + 50) * q) for lx, lz in ((-b['hx'], -b['hz']), (b['hx'], -b['hz']), (b['hx'], b['hz']), (-b['hx'], b['hz']))]; do.polygon(P, fill=255); b['hy'] > .8 and dl.polygon(P, fill=255)
+    G = lambda i, m: N.gaussian_filter(np.asarray(i).astype(np.float32) / 255, m * q); ao = 1 - np.clip(.95 * G(occ, .13) + .30 * G(tall, .8), 0, .85); D = np.min([np.abs(xx - t) for t in TRACKS], 0); D = np.where(zz < -36, 9., D); D = np.where((zz > 8) & (zz < 38), np.minimum(D, np.abs(xx + 61.1)), D)
+    aisle = sum(np.exp(-((xx - a - .35 * np.sin(zz * .23 + a)) / .62) ** 2) for a in (-43.25, -49.75, -35.6, -56.2)); depth = f + .17 * aisle; shed = ss(-65.5, -65.2, xx) * ss(-57.1, -57.4, xx) * ss(12, 12.4, zz) * ss(33, 32.6, zz)
+    for a, b in ((2, 9), (-27, -20)): cross = ss(a - .3, a + .3, zz) * ss(b + .3, b - .3, zz); depth -= .2 * cross * ss(-55, -54, xx); depth += .13 * cross * np.exp(-((np.abs(zz - (a + b) / 2) - 1.2) / .45) ** 2)
+    depth -= .55 * ss(1.75, 1.35, D) + .6 * shed; pud = N.gaussian_filter(ss(.70, .90, depth), .8); oil = np.zeros((h, w))
+    for b in L['boxes']:
+        if b['kind'] in ('loco', 'boxcar', 'tankcar', 'flatcar', 'transformer', 'generator', 'wheelset', 'workbench'): oil = np.maximum(oil, np.exp(-(((xx - b['x']) / (b['hx'] * .9)) ** 2 + ((zz - b['z']) / (b['hz'] * 1.05)) ** 2) ** 2))
+    oil = np.maximum(oil * .8, .7 * shed * np.exp(-((xx + 61.1) / 1.0) ** 2)); tone = .56 + (u(noise(h, w, 1.8)) - .5) * .42 - oil * .34 - .24 * ss(.82, .96, u(noise(h, w, 1.7, 14)))
+    print('rail puddles', (pud > .5).mean()); return np.stack([pud, ao, np.clip(tone, 0, 1)], -1)
 if __name__ == '__main__':
     L = json.load(open(sys.argv[1])); what = sys.argv[2:] or ['skins', 'atlas', 'ground']
     if 'skins' in what: [skin(k) for k in range(7)]

@@ -165,6 +165,9 @@ MATS = {
     'bronze':   dict(base=(.44, .235, .105), wear=(.80, .50, .27), rough=.34, metal=1, wmetal=1, amt=1.0, bump='brush'),
     'brass':    dict(base=(.62, .42, .16), wear=(.8, .62, .32), rough=.26, metal=1, wmetal=1, amt=.5, bump='brush'),
     'paint':    dict(base=(.42, .145, .018), wear=(.30, .29, .28), rough=.46, metal=0, wmetal=1, amt=1.5, bump='pit'),
+    'enamel':   dict(base=(.150, .185, .190), wear=(.52, .50, .47), rough=.42, metal=0, wmetal=1, amt=1.2, bump='pit'),   # sea-grey deck paint over steel
+    'bore':     dict(base=(.012, .013, .015), wear=(.03, .03, .03), rough=.62, metal=0, wmetal=0, amt=.1, bump='grain', plain=True),   # inside of tubes: takes no markings
+    'glass':    dict(base=(.010, .022, .040), wear=(.02, .04, .06), rough=.16, metal=1, wmetal=1, amt=.1, bump='grain'),
     'hull':     dict(base=(.018, .105, .12), wear=(.05, .2, .22), rough=.42, metal=0, wmetal=0, amt=.5, bump='grain'),
     'black':    dict(base=(.012, .012, .013), wear=(.03, .03, .03), rough=.5, metal=0, wmetal=0, amt=.2, bump='grain'),
 }
@@ -210,7 +213,7 @@ def bake_material(name, d, sheets):
     if d['bump'] == 'pit': w = g.mx(w, g.mul(g.ss(g.plus(g.mul(mid, .7), g.mul(big, .5)), .74, .80), .35 * A))
     grime = g.mul(g.sub(1., g.ss(tight, .35, .95)), g.ss(big, .3, .6), True)
     sep = g.add('ShaderNodeSeparateXYZ', {0: mm}); ns = g.add('ShaderNodeSeparateXYZ', {0: geo.outputs['Normal']}); engr = paint = 0.
-    for side, (img, b) in sheets.items():
+    for side, (img, b) in ({} if d.get('plain') else sheets).items():
         u, v = (sep.outputs[1], sep.outputs[2]) if side != 'T' else (sep.outputs[0], sep.outputs[1])
         uv = g.add('ShaderNodeCombineXYZ', {0: g.m('DIVIDE', g.sub(u, float(b[0])), float(b[1] - b[0])), 1: g.m('DIVIDE', g.sub(v, float(b[2])), float(b[3] - b[2]))}).outputs[0]
         t = g.add('ShaderNodeTexImage', {0: uv}, extension='CLIP'); t.image = bpy.data.images.load(img, check_existing=True); t.image.colorspace_settings.name = 'Non-Color'

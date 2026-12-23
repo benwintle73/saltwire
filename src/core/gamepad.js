@@ -18,7 +18,7 @@ export class Pad {
     for (const n of ['pointerdown', 'keydown']) addEventListener(n, e => { if (e.isTrusted) this.leave(); this.wake(); }, true);
     addEventListener('mousemove', e => { if (this.on && !G.input.locked && Math.hypot(e.movementX, e.movementY) > 6) this.leave(); });
     const out = () => { if (this.on && G.input.locked && !document.pointerLockElement) this.pause(); }; addEventListener('blur', () => G.mobile || out()); document.addEventListener('visibilitychange', () => document.hidden && out());
-    G.events.on('weapon:fire', () => { const big = /DOCK/i.test(G.weapons.hud().name); big ? this.rumble(170, 1, .8) : this.rumble(45, .35, .55); });
+    G.events.on('weapon:fire', () => { const big = /DOCK|LONG/i.test(G.weapons.hud().name); big ? this.rumble(170, 1, .8) : this.rumble(45, .35, .55); });
     G.events.on('player:damage', e => this.rumble(140, clamp((e.amount || 10) / 26, .35, 1), .3)); G.events.on('player:land', () => this.rumble(60, .25, 0)); G.events.on('player:death', () => { this.rumble(500, 1, .6); this.sprint = false; });
     G.events.on('mission:complete', () => { this.free(); if (this.on) { G.input.locked = false; setTimeout(() => this.focus(document.querySelector('#again')), 60); } });
   }

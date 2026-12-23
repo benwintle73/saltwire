@@ -8,12 +8,23 @@ HERE = os.path.dirname(os.path.abspath(__file__)); TEX = os.path.join(HERE, '../
 ATLAS = json.load(open(os.path.join(TEX, 'level_atlas.json')))
 TILE = dict(panel=2.2, paint=1.7, steel=1.3, concrete=2.6, wood=1.1, rubber=.9, wrap=1.2, glass=1., tarp=1.6, asphalt=2.4)
 rng = np.random.default_rng(5)
+# LO=1 python level_*.py ... writes the phone set level_*_lo.glb.bin: same shapes and sizes, without bevels, bolts and round sections nobody sees on a small screen
+LO = os.environ.get('LO') == '1'
+def lo_seg(seg, r): return seg if not LO else min(seg, 3 if r < .03 else 4 if r < .07 else 6 if r < .2 else 8 if r < .4 else 12 if r < .8 else 18)
+def lo_path(P, tol):  # drop points that lie on the line through their neighbours
+    if not LO or len(P) < 3: return P
+    keep = [0]
+    for i in range(1, len(P) - 1):
+        a, b = P[keep[-1]], P[i + 1]; d = b - a; L = np.linalg.norm(d)
+        if L < 1e-6 or max(np.linalg.norm(np.cross(P[j] - a, d)) / L for j in range(keep[-1] + 1, i + 1)) > tol: keep.append(i)
+    return P[keep + [len(P) - 1]]
 def srgb(h):  # '#rrggbb' -> linear
     if not isinstance(h, str): return np.array(h, float)
     c = np.array([int(h[i:i + 2], 16) for i in (1, 3, 5)]) / 255; return np.where(c <= .04045, c / 12.92, ((c + .055) / 1.055) ** 2.4)
 def Rm(r): return np.array((Matrix.Rotation(r[1], 4, 'Y') @ Matrix.Rotation(r[0], 4, 'X') @ Matrix.Rotation(r[2], 4, 'Z')).to_3x3())
 @functools.lru_cache(None)
 def _box(sx, sy, sz, b, seg):
+    if LO and b < .05: b = 0
     bm = bmesh.new(); bmesh.ops.create_cube(bm, size=1); bmesh.ops.scale(bm, vec=(sx, sy, sz), verts=bm.verts)
     if b: bmesh.ops.bevel(bm, geom=bm.edges[:], offset=min(b, sx * .45, sy * .45, sz * .45), segments=seg, profile=.6, affect='EDGES')
     bm.verts.index_update(); V = np.array([v.co for v in bm.verts]); F = [[v.index for v in f.verts] for f in bm.faces]; bm.free(); return V, F
@@ -21,7 +32,9 @@ class Mesh:
     def __init__(s, name): s.name = name; s.parts = {}
     # core: polygons in, per-loop area weighted normals inside `ang`, uv by box projection (local) or explicit per-loop uvs
     def add(s, V, F, mat, tint='#ffffff', at=(0, 0, 0), rot=(0, 0, 0), ang=50, uv=None, long=None, ao=None):
-        V = np.asarray(V, float); R = Rm(rot); W = V @ R.T + np.asarray(at, float); fn, fa, fc = [], [], []
+        V = np.asarray(V, float)
+        if LO and mat in ('steel', 'paint', 'rubber') and np.ptp(V, axis=0).max() < .06: return s  # bolts, studs
+        R = Rm(rot); W = V @ R.T + np.asarray(at, float); fn, fa, fc = [], [], []
         for f in F:
             p = W[f]; n = np.zeros(3)
             for i in range(1, len(f) - 1): n += np.cross(p[i] - p[0], p[i + 1] - p[0])
@@ -46,10 +59,10 @@ class Mesh:
         return s
     def box(s, c, d, mat='paint', tint='#ffffff', b=.012, rot=(0, 0, 0), seg=1, **k): V, F = _box(*[round(float(x), 5) for x in d], b, seg); return s.add(V, F, mat, tint, c, rot, **k)
     def b2(s, lo, hi, mat='paint', tint='#ffffff', b=.012, **k): lo, hi = np.array(lo, float), np.array(hi, float); return s.box((lo + hi) / 2, np.abs(hi - lo), mat, tint, b, **k)
-    def strut(s, a, b, w, h=None, mat='paint', tint='#ffffff', bev=0, up=(0, 1, 0)):  # box beam a->b
+    def strut(s, a, b, w, h=None, mat='paint', tint='#ffffff', bev=0, up=(0, 1, 0), caps=True):  # box beam a->b
         a, b = np.array(a, float), np.array(b, float); d = b - a; L = np.linalg.norm(d); z = d / L; u = np.array(up, float); x = np.cross(u, z)
         if np.linalg.norm(x) < 1e-3: x = np.cross((1, 0, 0), z)
-        x /= np.linalg.norm(x); y = np.cross(z, x); V, F = _box(round(w, 5), round(h or w, 5), round(L, 5), bev, 1); R = np.stack([x, y, z], 1); return s._pre(V, F, R, (a + b) / 2, mat, tint)
+        x /= np.linalg.norm(x); y = np.cross(z, x); V, F = _box(round(w, 5), round(h or w, 5), round(L, 5), bev, 1); F = F if caps else [f for f in F if np.ptp(V[f][:, 2]) > 1e-6]; R = np.stack([x, y, z], 1); return s._pre(V, F, R, (a + b) / 2, mat, tint)
     def _pre(s, V, F, R, at, mat, tint, **k):  # like add with a raw 3x3 (keeps local uv along the beam)
         T = TILE.get(mat, 1.); off = rng.random(2) * 5
         def uv(v, n): ax = int(np.argmax(np.abs(n))); a, b = [(2, 1), (0, 2), (0, 1)][ax]; a, b = (a, b) if ax == 2 or mat == 'wood' else ((b, a) if ax == 0 else (a, b)); return np.array([v[a], v[b]]) / T + off
@@ -58,7 +71,7 @@ class Mesh:
             p = V[f]; n = np.cross(p[1] - p[0], p[2] - p[0]); U.append([uv(V[v], n) for v in f])
         return s.add(V @ R.T, F, mat, tint, at, uv=U, **k)
     def lathe(s, prof, seg=16, mat='steel', tint='#ffffff', at=(0, 0, 0), rot=(0, 0, 0), ang=40, capb=True, capt=True, **k):  # prof [(r,y)...] bottom to top
-        V, F, U = [], [], []; a = np.arange(seg) * 2 * np.pi / seg; T = TILE.get(mat, 1.); acc = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(np.array(prof, float), axis=0).T))])
+        seg = lo_seg(seg, max(p[0] for p in prof)); V, F, U = [], [], []; a = np.arange(seg) * 2 * np.pi / seg; T = TILE.get(mat, 1.); acc = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(np.array(prof, float), axis=0).T))])
         for r, y in prof: V += [(r * np.cos(t), y, -r * np.sin(t)) for t in a]
         rm = max(p[0] for p in prof)
         for i in range(len(prof) - 1):
@@ -68,12 +81,12 @@ class Mesh:
         if capt and prof[-1][0] > 0: q = list(range((len(prof) - 1) * seg, len(prof) * seg)); F.append(q); U.append(cap(q))
         return s.add(V, F, mat, tint, at, rot, ang, uv=U, **k)
     def cyl(s, a, b, r, seg=10, mat='steel', tint='#ffffff', bev=0, r2=None, **k):
-        a, b = np.array(a, float), np.array(b, float); d = b - a; L = np.linalg.norm(d); q = Vector((0, 1, 0)).rotation_difference(Vector(d / L)); r2 = r if r2 is None else r2
+        bev = 0 if LO else bev; a, b = np.array(a, float), np.array(b, float); d = b - a; L = np.linalg.norm(d); q = Vector((0, 1, 0)).rotation_difference(Vector(d / L)); r2 = r if r2 is None else r2
         pr = [(r, 0), (r2, L)] if not bev else [(r - bev, 0), (r, bev), (r2, L - bev), (r2 - bev, L)]; t = Mesh('t'); t.lathe(pr, seg, mat, tint, **k); R = np.array(q.to_matrix())
-        for P, N, U, C, c, o in t.parts[mat]: s.parts.setdefault(mat, []).append((P @ R.T + a, N @ R.T, U, C, R @ c + a, o))
+        for P, N, U, C, c, o in t.parts.get(mat, []): s.parts.setdefault(mat, []).append((P @ R.T + a, N @ R.T, U, C, R @ c + a, o))
         return s
     def tube(s, pts, r, seg=6, mat='rubber', tint='#ffffff', caps=True):  # swept round section
-        P = np.array(pts, float); n = len(P); t = np.gradient(P, axis=0); t /= np.linalg.norm(t, axis=1, keepdims=True); u = np.cross(t[0], (0, 1, 0)); u = np.array([1., 0, 0]) if np.linalg.norm(u) < .1 else u / np.linalg.norm(u); V, F, U = [], [], []; T = TILE.get(mat, 1.); acc = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))]) / T
+        P = lo_path(np.array(pts, float), max(.012, r * .7)); seg = lo_seg(seg, r); n = len(P); t = np.gradient(P, axis=0); t /= np.linalg.norm(t, axis=1, keepdims=True); u = np.cross(t[0], (0, 1, 0)); u = np.array([1., 0, 0]) if np.linalg.norm(u) < .1 else u / np.linalg.norm(u); V, F, U = [], [], []; T = TILE.get(mat, 1.); acc = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))]) / T
         for i in range(n): u = u - t[i] * (u @ t[i]); u /= np.linalg.norm(u); w = np.cross(t[i], u); V += [P[i] + r * (np.cos(a) * u + np.sin(a) * w) for a in np.arange(seg) * 2 * np.pi / seg]
         for i in range(n - 1):
             for j in range(seg): k = (j + 1) % seg; F.append([i * seg + j, i * seg + k, (i + 1) * seg + k, (i + 1) * seg + j]); c = 2 * np.pi * r / seg / T; U.append([(j * c, acc[i]), ((j + 1) * c, acc[i]), ((j + 1) * c, acc[i + 1]), (j * c, acc[i + 1])])
@@ -83,7 +96,7 @@ class Mesh:
     def extrude(s, prof, depth, mat='paint', tint='#ffffff', at=(0, 0, 0), rot=(0, 0, 0), b=0, n=1, **k):  # ccw xy profile, centred along z
         m = len(prof); bm = bmesh.new(); vs = [bm.verts.new((*p, -depth / 2)) for p in prof]; f = bm.faces.new(vs[::-1]); r = bmesh.ops.extrude_face_region(bm, geom=[f]); bmesh.ops.translate(bm, vec=(0, 0, depth), verts=[g for g in r['geom'] if isinstance(g, bmesh.types.BMVert)])
         bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
-        if b: bmesh.ops.bevel(bm, geom=bm.edges[:], offset=b, segments=1, affect='EDGES', clamp_overlap=True)
+        if b and not LO: bmesh.ops.bevel(bm, geom=bm.edges[:], offset=b, segments=1, affect='EDGES', clamp_overlap=True)
         if n > 1:
             for i in range(1, n): bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=(0, 0, -depth / 2 + depth * i / n), plane_no=(0, 0, 1))
         big = [f for f in bm.faces if len(f.verts) > 4]; big and bmesh.ops.triangulate(bm, faces=big)
@@ -97,7 +110,7 @@ class Mesh:
         a, b = np.array(a, float), np.array(b, float); z = (b - a) / np.linalg.norm(b - a); x = np.cross((0, 1, 0), z); x = np.array([1., 0, 0]) if np.linalg.norm(x) < .01 else x / np.linalg.norm(x); y = np.cross(z, x); K = [(-1, -1), (1, -1), (1, 1), (-1, 1)]; pt = lambda k, t: a + (b - a) * t + x * K[k][0] * w / 2 + y * K[k][1] * h / 2
         for k in range(4): s.strut(pt(k, 0), pt(k, 1), c, c, mat, tint)
         for i in range(n):
-            for k in range(4): k2 = (k + 1) % 4; A, B = (k, k2) if i % 2 else (k2, k); s.strut(pt(A, i / n), pt(B, (i + 1) / n), d, d, mat, tint); i and s.strut(pt(k, i / n), pt(k2, i / n), d, d, mat, tint)
+            for k in range(4): k2 = (k + 1) % 4; A, B = (k, k2) if i % 2 else (k2, k); s.strut(pt(A, i / n), pt(B, (i + 1) / n), d, d, mat, tint, caps=False); i and not LO and s.strut(pt(k, i / n), pt(k2, i / n), d, d, mat, tint, caps=False)
         return s
     def ladder(s, x, z, y0, y1, yaw=0, tint='#c9a227', cage=False):  # faces +z before yaw
         R = Rm((0, yaw, 0)); p = lambda a, y, b: R @ np.array([a, y, b]) + (x, 0, z)
@@ -120,7 +133,7 @@ class Mesh:
         for m, q in o.parts.items(): s.parts.setdefault(m, []).extend((P @ R.T + at, N @ R.T, U, C, R @ c + at, a) for P, N, U, C, c, a in q)
         return s
     def bake(s, rays=40, dist=1.6, ground=0., floor=.28, extra=None):  # hemisphere AO against own geometry + ground
-        T = [t for m, q in s.parts.items() if m not in ('decal', 'glass', 'dglass', 'sign', 'lamp') for t in q]; V = np.concatenate([t[0] for t in T]) if T else np.zeros((0, 3)); G = np.array([[-300, ground, -300], [300, ground, -300], [300, ground, 300], [-300, ground, 300]]) if ground is not None else np.zeros((0, 3)); n = len(V)
+        T = [t for m, q in s.parts.items() if m not in ('decal', 'glass', 'dglass', 'sign', 'lamp', 'onlamp', 'onsign', 'offlamp', 'fence') for t in q]; V = np.concatenate([t[0] for t in T]) if T else np.zeros((0, 3)); G = np.array([[-300, ground, -300], [300, ground, -300], [300, ground, 300], [-300, ground, 300]]) if ground is not None else np.zeros((0, 3)); n = len(V)
         polys = [(i, i + 1, i + 2) for i in range(0, n, 3)] + ([(n, n + 1, n + 2), (n, n + 2, n + 3)] if ground is not None else []); bvh = BVHTree.FromPolygons([tuple(v) for v in V] + [tuple(v) for v in G], polys)
         i = np.arange(rays) + .5; ph = i * 2.399963; ct = np.sqrt(1 - i / rays); st = np.sqrt(1 - ct ** 2); D = np.stack([st * np.cos(ph), ct, st * np.sin(ph)], 1); memo = {}; s.ao = {}
         for m, q in s.parts.items():
@@ -138,6 +151,7 @@ class Mesh:
         return s
     def tris(s): return {m: len(q) for m, q in s.parts.items()}
 def write_glb(path, meshes):
+    if LO: path = path.replace('.glb', '_lo.glb')
     buf = bytearray(); views, acc, ms, nodes, mats = [], [], [], [], []
     def push(a, ct, ty, target, norm=False, mm=False):
         while len(buf) % 4: buf.append(0)

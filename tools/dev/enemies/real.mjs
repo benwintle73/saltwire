@@ -1,0 +1,15 @@
+// Everyone in the real light. ONLY=eng,deck30 node tools/shot.mjs tools/dev/enemies/real.mjs --w 960 --h 540 --q high --level 2
+export default async ({ ev, shot }) => {
+  const lv = await ev(() => __G.layout.id), S = lv === 2 ? { // stage, z from, z to, distance, who
+    deck: [0, 50, -10, 26, 'al'], hold: [1, -24, -72, 24, 'al'], hold9: [1, -24, -72, 9, 'al'], eng: [3, -80, -125, 8, 'h'], torn: [3, -80, -125, 6, 't'], eng20: [3, -80, -125, 20, 'ha'], crew: [4, -138, -166, 6, 'al'], mess: [4, -143, -158, 7, 'h'], bridge: [6, -169, -188, 8, 'h'],
+  } : { pier: [0, 50, -45, 28, 'al'], pier10: [0, 50, -45, 10, 'al'], yard: [3, 30, -45, 28, 'al', -66, -32], yard10: [4, 30, -45, 11, 'al', -66, -32] };
+  for (const k of (process.env.ONLY || Object.keys(S).join()).split(',')) {
+    const r = await ev(([st, z0, z1, D, who, x0 = -99, x1 = 99]) => {
+      const G = __G, T = G.THREE, P = G.player; G.test.start(st); G.enemies.clear(); if (G.mission.queue) G.mission.queue.length = 0; G.mission.timers.length = 0; G.mission.tick = () => {}; if (G.layout.id === 2) for (const d in G.layout.doors) G.mission.setDoor(d, 1); P.god = true; const ok = [], N = G.enemies.nav, seen = [];
+      for (let z = z0; z >= z1; z -= 1.5) for (let x = Math.max(x0, G.layout.bounds.x0); x <= Math.min(x1, G.layout.bounds.x1); x += 1.5) for (let k = 0; k < 16; k++) { const a = k * Math.PI / 8, s = Math.sin(a), c = Math.cos(a), f = (d, w) => [x - s * d + c * w, z - c * d - s * w], g = [-.9, 0, .9].every(w => { const p = f(0, w), q = f(D + 1, w); return N.ok(...p) && N.ok(...q) && q[1] < z0 + 1 && q[1] > z1 - 1 && N.line(...p, ...q); }); if (g) seen.push([x, z, a]); }
+      if (!seen.length) return 'no lane'; const [px, pz, yaw] = seen[seen.length * .5 | 0], p = [px, pz], L = [...who].map((t, i) => { const w = who.length > 1 ? i * 1.6 - .8 : 0, d = D + i * .5; return [t === 't' ? 'h' : t, px - Math.sin(yaw) * d + Math.cos(yaw) * w, pz - Math.cos(yaw) * d - Math.sin(yaw) * w, t === 't']; });
+      for (const [t, x, z, torn] of L) { const e = G.enemies.spawn({ pos: new T.Vector3(x, 0, z), yaw: Math.atan2(-(p[0] - x), -(p[1] - z)), squad: 't', mode: 'guard', kind: t === 'h' ? 'heavy' : undefined, look: t === 'l' ? 1 : 0 }); e.update = () => { Object.assign(e.inp, { yaw: e.yaw, aimYaw: e.yaw, aim: 1, crouch: .2 }); e.inp.look.yaw = e.yaw; e.body.glow(5); e.body.heat = 4; }; setTimeout(() => delete e.update, 0); e.tornT = torn; ok.push(G.enemies.nav.ok(x, z)); }
+      for (let i = 0; i < 70; i++) { P.pos.set(p[0], P.pos.y, p[1]); P.vel.set(0, 0, 0); P.yaw = yaw; P.pitch = -.02; for (const e of G.enemies.list) if (e.tornT && i === 30) { const v = new T.Vector3(0, 0, -1); e.plates.tear('door', v); e.plates.tear('padL', v); } G.test.step(1 / 60); }
+    ok.push(px, pz, yaw.toFixed(2)); return ok; }, S[k]); await shot('enemy_real_' + k); const i = await ev(() => { const q = __G.renderer.info; return [q.programs.length, q.render.calls, q.render.triangles]; }); console.log(k, JSON.stringify(r), JSON.stringify(i));
+  }
+};

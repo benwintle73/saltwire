@@ -76,13 +76,14 @@ export const layout = {
   boxes, covers, bounds: { x0: -66, x1: 30, z0: -49.7, z1: 54 },
   start: { p: [-3, 0, 51], yaw: 0 }, crane: { x0: -15, x1: 9.6, z: -10, halfSpan: 6, height: 14, load: { from: [-2.7, 9.5, -17.5], to: [3.2, 1.25, -14.5] } },
   waterY: -2.2, ship: { x: 4, z: -63, len: 90, beam: 20, deckY: 5, gangway: { x: 9, z0: -49.6, z1: -53, y1: 1.6 } },
+  // Strength, cone and range per type or id: src/render/lightdefs.js. power: off (dim = share left) until setPower. axis/len: direction and length of a tube.
   // colours: linear-ish hex. type: flood (tall mast LED/sodium spot), wall (caged lamp), strip (tube), beacon (rotating amber), sign, fire
   lights: [
     { id: 'gateFlood', type: 'flood', p: [-12, 9, 38], t: [-3, 0, 45], color: '#ffb066', key: true }, { id: 'booth', type: 'strip', p: [-5, 2.7, 43], t: [-5, 0, 43], color: '#cfe6ff' },
     { id: 'canyonW', type: 'flood', p: [-13.4, 8.4, 20.5], t: [-9, 0, 28], color: '#ff9a4a', key: true }, { id: 'canyonE', type: 'flood', p: [10.3, 8.4, 20.5], t: [6.5, 0, 13], color: '#bfe0ff', key: true },
     { id: 'farW', type: 'wall', p: [-29.8, 3.4, 15], t: [-26, 0, 15], color: '#ffb066' }, { id: 'farE', type: 'wall', p: [29.8, 3.4, 20], t: [26, 0, 20], color: '#ffb066' },
-    { id: 'craneA', type: 'flood', p: [-6, 13.6, -4.5], t: [-6, 0, -9], color: '#d8ecff', key: true }, { id: 'craneB', type: 'flood', p: [4, 13.6, -15.5], t: [3, 0, -13], color: '#d8ecff', key: true }, { id: 'hut', type: 'strip', p: [-2.7, 2.8, -9.4], t: [-2.7, 0, -9.4], color: '#9fffd0' },
-    { id: 'whDoor', type: 'wall', p: [15.7, 4.6, -9.5], t: [12, 0, -9.5], color: '#ffb066' }, { id: 'whA', type: 'strip', p: [22, 6.6, -9], t: [22, 0, -9], color: '#e8f4ff' }, { id: 'whB', type: 'strip', p: [22, 6.6, -19], t: [22, 0, -19], color: '#e8f4ff', flicker: true },
+    { id: 'craneA', type: 'flood', p: [-6, 13.6, -4.5], t: [-6, 0, -9], color: '#d8ecff', key: true }, { id: 'craneB', type: 'flood', p: [4, 13.6, -15.5], t: [3, 0, -13], color: '#d8ecff', key: true, power: true }, { id: 'hut', type: 'strip', p: [-2.7, 2.8, -9.4], t: [-2.7, 0, -9.4], color: '#9fffd0', power: true, dim: .45 },
+    { id: 'whDoor', type: 'wall', p: [15.7, 4.6, -9.5], t: [12, 0, -9.5], color: '#ffb066' }, { id: 'whA', type: 'strip', p: [22, 6.6, -9], t: [22, 0, -9], color: '#e8f4ff', axis: 'z', len: 1.9 }, { id: 'whB', type: 'strip', p: [22, 6.6, -19], t: [22, 0, -19], color: '#e8f4ff', flicker: true, axis: 'z', len: 1.9 },
     { id: 'quayW', type: 'flood', p: [-14, 9, -30], t: [-10, 0, -40], color: '#ff9a4a', key: true }, { id: 'shipFlood', type: 'flood', p: [14, 13, -54], t: [6, 0, -40], color: '#e4f0ff', key: true }, { id: 'beacon', type: 'beacon', p: [8.9, 3, -4], color: '#ff9a1a' },
     { id: 'laneE', type: 'wall', p: [10.3, 3.3, 31.5], t: [6, 0, 30.5], color: '#ffb066' },
     { id: 'gateE', type: 'wall', p: [16.8, 4.6, 49], t: [8, 0, 44], color: '#ffb066' }, { id: 'hullW', type: 'wall', p: [-9, 4.2, -49.3], t: [-9, 2, -53], color: '#d8ecff' }, { id: 'hullE', type: 'wall', p: [18, 4.2, -49.3], t: [18, 2, -53], color: '#d8ecff' },
@@ -90,7 +91,9 @@ export const layout = {
     { id: 'canyonWork', type: 'work', p: [-11.7, 2.7, 20.3], t: [-9, 0, 31.5], color: '#ffd2a0', key: true }, // second head on the same crate, low and facing the approach: long body shadows
     // rail yard. power: comes on with the substation (level.setPower), dim emergency glow before that
     { id: 'railS', type: 'flood', p: [-43.2, 10, 34], t: [-43, 0, 22], color: '#ffb066', key: true }, { id: 'railMid', type: 'flood', p: [-49.8, 10, -1], t: [-44, 0, 6], color: '#ffd9a8', key: true, power: true }, { id: 'railN', type: 'flood', p: [-49.5, 10, -32], t: [-46, 0, -22], color: '#d8ecff', key: true, power: true },
-    { id: 'shedIn', type: 'strip', p: [-61.2, 5.9, 22], t: [-61.2, 0, 22], color: '#e8f4ff' }, { id: 'subst', type: 'wall', p: [-60, 3.4, -41.1], t: [-60, 0, -36], color: '#ff5a3a' }, { id: 'signal', type: 'sign', p: [-34.4, 2.6, 14.7], t: [-34.4, 2.6, 8], color: '#35d6ff', w: 2.2, h: .6 },
+    { id: 'railLoco', type: 'work', p: [-46.5, 2.7, -14.25], t: [-46, .4, -27], color: '#ffe2b8', key: true }, // headlamp of the locomotive, straight up the middle track
+    { id: 'gapS', type: 'wall', p: [-30.75, 3.4, 10.6], t: [-35, 0, 9], color: '#ffb066' }, { id: 'gapN', type: 'wall', p: [-30.75, 3.4, -18.9], t: [-35, 0, -20], color: '#ffb066' }, { id: 'shedE', type: 'wall', p: [-56.7, 4.6, 18.6], t: [-52, 0, 18.6], color: '#ffb066' }, { id: 'substE', type: 'wall', p: [-60.95, 2.35, -33], t: [-57, 0, -33], color: '#ffb066' }, { id: 'railEnd', type: 'wall', p: [-38.2, 3.7, -40], t: [-42, 0, -40], color: '#ffb066' },
+    { id: 'shedIn', type: 'strip', p: [-61.2, 5.9, 22], t: [-61.2, 0, 22], color: '#e8f4ff', axis: 'z', len: 2.4 }, { id: 'subst', type: 'wall', p: [-60, 3.4, -41.1], t: [-60, 0, -36], color: '#ff5a3a' }, { id: 'signal', type: 'sign', p: [-34.4, 2.6, 14.7], t: [-34.4, 2.6, 8], color: '#35d6ff', w: 2.2, h: .6 },
     { id: 'signGate', type: 'sign', p: [-14, 2.5, 37.15], t: [-14, 2.5, 30], color: '#ff4a30', w: 2.4, h: .7 }, { id: 'signLane', type: 'sign', p: [-14.5, 3.6, 28.6], t: [-9, 3.6, 28.6], color: '#35d6ff', w: 2.6, h: .8 },
     { id: 'signPlaza', type: 'sign', p: [15.75, 5.6, -16], t: [8, 5.6, -16], color: '#35d6ff', w: 5, h: 1.1 }, { id: 'signQuay', type: 'sign', p: [16.9, 3.9, -35.35], t: [16.9, 3.9, -44], color: '#ff4a30', w: 3, h: .8 },
   ],

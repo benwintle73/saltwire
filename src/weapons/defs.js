@@ -15,11 +15,18 @@ export const DEFS = [
     adsTime: .22, adsFov: .95, eye: .255, viewFov: 46, hip: { p: [.106, -.118, -.285], r: [.012, .050, -.012] },
     kick: { pos: [.25, .75, 4.3], rot: [7.6, 1.7, 3.6], ads: .5, punch: [.85, .28, .75] }, flash: { color: '#ffa552', intensity: 24, dur: .08 }, bolt: .078,
   },
+  { // found in the hold of level 2. A torso takes one round up close and two at range, a head always one
+    id: 'marksman', key: 'ls', name: 'LONGSHORE 9', magSize: 9, reserveMax: 36, auto: false, period: .46, damage: 106, headMult: 2.4, limbMult: .7, falloff: [16, 40, .76], force: 2.2, pellets: 1, range: 220,
+    spread: { hip: .016, ads: .00012, bloomHip: .016, bloomAds: .0012, maxHip: .045, maxAds: .004, move: .020, air: .04, recover: 5 }, climb: [[2.15 * D, .16 * D], [2.15 * D, -.22 * D], [2.0 * D, .24 * D]],
+    adsTime: .30, adsFov: .59, eye: .170, viewFov: 29, hip: { p: [.114, -.130, -.285], r: [.014, .050, -.012] },
+    kick: { pos: [.16, .42, 3.5], rot: [4.6, 1.0, 2.6], ads: .30, punch: [.62, .22, .5], heave: [.10, .30, 1.05] }, flash: { color: '#ffc07a', intensity: 22, dur: .075 }, bolt: .36,
+  },
 ];
 export const PUMP = { start: .13, back: .27, fwd: .31, end: .47, travel: .092 };
 // ---- carbine reloads. gun: [t, x,y,z, rx,ry,rz]; mag: offset in gun space; hand: [t, anchor, finger openness on the way]
 const HOME = [0, 0, 0, 0, 0, 0];
-export const RELOAD = {
+const TRAVEL = { bolt: .056, handle: .060, hand: .062 };
+const RELOAD = {
   tac: {
     dur: 2.0, fireFrom: 1.52, adsFrom: 1.5, commit: 1.22,
     gun: [[0, ...HOME], [.30, .010, .078, -.085, .26, .30, -.70], [.44, .010, .084, -.090, .28, .32, -.76], [.56, .006, .060, -.092, .22, .33, -.72, 'o'], [.95, .012, .088, -.088, .32, .36, -.80], [1.20, .012, .084, -.090, .30, .36, -.79], [1.27, .012, .106, -.094, .35, .35, -.75, 'o'], [1.40, .012, .088, -.088, .29, .34, -.72], [1.52, .010, .080, -.080, .27, .30, -.64], [1.95, ...HOME]],
@@ -35,7 +42,26 @@ export const RELOAD = {
     ev: [[.22, 'magdrop'], [.94, 'magin'], [1.13, 'slap'], [1.68, 'bolt'], [1.76, 'boltfwd']],
   },
 };
-export const RACK = [1.50, 1.68, 1.76, 1.80]; // handle: start, full back, release, home
+const RACK = [1.50, 1.68, 1.76, 1.80]; // handle: start, full back, release, home
+const slow = (r, k) => { const f = a => a.map(e => [e[0] * k, ...e.slice(1)]); return { dur: r.dur * k, fireFrom: r.fireFrom * k, adsFrom: r.adsFrom * k, commit: r.commit * k, gun: f(r.gun), mag: f(r.mag), hand: f(r.hand), ev: f(r.ev) }; };
+// ---- marksman: everything weighs more. Its tactical reload is its own; the empty one is the carbine's routine at a heavier pace, ending on the big lever
+const HEAVY = {
+  tac: {
+    dur: 2.5, fireFrom: 1.98, adsFrom: 1.92, commit: 1.48,
+    gun: [[0, ...HOME], [.34, .012, .066, -.078, .22, .26, -.58], [.54, .012, .076, -.084, .26, .29, -.68], [.68, .006, .046, -.090, .17, .30, -.62, 'o'], [1.12, .014, .080, -.082, .29, .33, -.74], [1.42, .014, .076, -.084, .28, .33, -.72], [1.51, .014, .108, -.092, .35, .32, -.67, 'o'], [1.66, .012, .080, -.082, .27, .31, -.66], [1.78, .012, .094, -.082, .30, .30, -.62, 'o'], [1.94, .010, .070, -.074, .24, .27, -.55], [2.45, ...HOME]],
+    mag: [[0, ...HOME], [.54, ...HOME], [.74, -.006, -.150, .012, -.10, 0, 0, 'i'], [1.02, -.150, -.420, .160, -.5, .2, .3, 'o'], [1.08, -.150, -.420, .160, -.5, .2, .3], [1.33, -.010, -.140, .022, -.19, 0, .05, 'o'], [1.39, 0, -.088, .004, -.03, 0, 0], [1.48, ...HOME, 'i']],
+    hand: [[0, 'fore'], [.06, 'fore'], [.44, 'mag', .8], [1.53, 'mag'], [1.65, 'slapLow', .9], [1.73, 'slap', .1, 'i'], [1.80, 'slapLow', 0, 'o'], [2.24, 'fore', .8]],
+    ev: [[.56, 'magout'], [1.48, 'magin'], [1.73, 'slap']],
+  },
+  empty: slow(RELOAD.empty, 1.22),
+};
+// per gun: reload tracks, rack times, part travel, when the empty magazine is out of the gun, palm anchors for the slap (under the magazine)
+export const KIT = {
+  carbine: { reload: RELOAD, rack: RACK, travel: TRAVEL, away: [.22, .50], palm: [-.005, -.263, -.052] },
+  marksman: { reload: HEAVY, rack: RACK.map(t => t * 1.22), travel: { bolt: .062, handle: .068, hand: .068 }, away: [.268, .61], palm: [-.005, -.210, -.056], slide: { len: .054, back: .04, hold: .075, home: .31, shut: .36 } },
+};
+// first time in the hands: raised, turned to the light, then settled. Any trigger, aim or reload cuts it short
+export const SHOW = { dur: 1.5, gun: [[0, ...HOME], [.30, -.052, .056, .010, .20, .50, .34, 'o'], [.62, -.060, .062, .006, .15, .62, .42], [.95, -.030, .050, -.012, .24, .10, -.42], [1.12, -.026, .046, -.014, .23, .06, -.45], [1.5, ...HOME]] };
 // ---- shotgun: intro, repeated shell, outro (plus a pump when the chamber was empty)
 export const SHELLS = {
   intro: .34, each: .50, push: .36, outro: .36,

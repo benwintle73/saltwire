@@ -4,8 +4,8 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 const tex = async (G, f, srgb) => { const t = await new THREE.TextureLoader().loadAsync(G.assetBase + 'models/' + f); t.flipY = false; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = 8; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; return t; };
 
 // The GLB is stored gzipped (5.7 -> 1.7 MB); some hosts already unpack it on the way, so look at the first bytes.
-async function model(G) {
-  const r = await fetch(G.assetBase + 'models/weapons_glb.bin'); if (!r.ok) throw new Error('weapons_glb.bin ' + r.status); let b = await r.arrayBuffer(); const h = new Uint8Array(b, 0, 2);
+async function model(G, name = 'weapons') {
+  const r = await fetch(G.assetBase + `models/${name}_glb.bin`); if (!r.ok) throw new Error(name + '_glb.bin ' + r.status); let b = await r.arrayBuffer(); const h = new Uint8Array(b, 0, 2);
   if (h[0] === 0x1f && h[1] === 0x8b) b = await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
   return new GLTFLoader().parseAsync(b, '');
 }
@@ -25,23 +25,27 @@ function beads(size = 512) {
   return [n, m].map(d => { const t = new THREE.DataTexture(d, size, size); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(17, 17); t.channel = 1; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true; return t; });
 }
 
-export async function loadAssets(G) {
-  const names = ['kv', 'dh', 'hand'], [glb, info, ...T] = await Promise.all([model(G), fetch(G.assetBase + 'models/weapons.json').then(r => r.json()), ...names.flatMap(n => [tex(G, `weapons_${n}_col.webp`, true), tex(G, `weapons_${n}_orm.webp`), tex(G, `weapons_${n}_nrm.webp`)])]);
+// The marksman rifle is only fetched on level 2, and only once: the crate prop (pickup.js) and the view model share its textures.
+const maps = (G, n) => Promise.all([tex(G, `weapons_${n}_col.webp`, true), tex(G, `weapons_${n}_orm.webp`), tex(G, `weapons_${n}_nrm.webp`)]);
+let extra = null; export const loadMarksman = G => extra ||= Promise.all([model(G, 'weapons_ls'), maps(G, 'ls')]).then(([glb, T]) => { const nodes = {}; glb.scene.traverse(o => { if (o.name) nodes[o.name] = o; }); return { nodes, T }; });
+
+export async function loadAssets(G, third) {
+  const names = ['kv', 'dh', 'hand'], [glb, info, ls, ...T] = await Promise.all([model(G), fetch(G.assetBase + 'models/weapons.json').then(r => r.json()), third ? loadMarksman(G) : null, ...names.map(n => maps(G, n))]); if (ls) { names.push('ls'); T.push(ls.T); }
   const [bn, bm] = beads(), mats = {};
   names.forEach((n, i) => {
-    const [col, orm, nrm] = T.slice(i * 3, i * 3 + 3), m = mats[n] = new THREE.MeshPhysicalMaterial({ name: 'weapon_' + n, map: col, aoMap: orm, roughnessMap: orm, metalnessMap: orm, normalMap: nrm, roughness: 1, metalness: 1, color: n === 'hand' ? new THREE.Color(.62, .61, .60) : new THREE.Color(.74, .73, .72).multiplyScalar(n === 'dh' ? 1.5 : 1), clearcoat: n === 'hand' ? .10 : .12, clearcoatRoughness: .52, clearcoatMap: bm, clearcoatNormalMap: bn });
+    const [col, orm, nrm] = T[i], m = mats[n] = new THREE.MeshPhysicalMaterial({ name: 'weapon_' + n, map: col, aoMap: orm, roughnessMap: orm, metalnessMap: orm, normalMap: nrm, roughness: 1, metalness: 1, color: n === 'hand' ? new THREE.Color(.62, .61, .60) : new THREE.Color(.74, .73, .72).multiplyScalar({ dh: 1.5, ls: 1.25 }[n] || 1), clearcoat: n === 'hand' ? .10 : .12, clearcoatRoughness: .52, clearcoatMap: bm, clearcoatNormalMap: bn });
     m.normalScale.set(1, -1).multiplyScalar(n === 'hand' ? 1.1 : 1); // glTF uv: v runs down
     m.clearcoatNormalScale.setScalar(.9); m.userData.noWet = true;
   });
-  const nodes = {}; glb.scene.traverse(o => { if (o.name) nodes[o.name] = o; });
+  const nodes = {}; glb.scene.traverse(o => { if (o.name) nodes[o.name] = o; }); if (ls) for (const k in ls.nodes) if (k !== 'ls_world') nodes[k] = ls.nodes[k];
   mats.led = new THREE.MeshBasicMaterial({ color: new THREE.Color(.25, 2.3, 2.9), toneMapped: true, fog: false }); mats.led.userData.noWet = true;
   return { nodes, info, mats };
 }
 
 // Ammo readout: seven-segment-ish digits drawn as sheared bars, a tick per round, a hairline frame. Redrawn only when the count changes.
 export class Readout {
-  constructor(w, h, big) {
-    this.c = document.createElement('canvas'); this.c.width = w; this.c.height = h; this.g = this.c.getContext('2d'); this.big = big; const t = this.t = new THREE.CanvasTexture(this.c); t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.anisotropy = 8;
+  constructor(w, h, mode) { // mode: carbine | shotgun | marksman
+    this.c = document.createElement('canvas'); this.c.width = w; this.c.height = h; this.g = this.c.getContext('2d'); this.mode = mode; const t = this.t = new THREE.CanvasTexture(this.c); t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.anisotropy = 8;
     this.mat = new THREE.MeshBasicMaterial({ map: t, color: new THREE.Color(1.9, 1.9, 1.9), fog: false }); this.mat.userData.noWet = true; this.key = '';
   }
   digit(x, y, w, h, n) {
@@ -54,7 +58,11 @@ export class Readout {
     const key = `${mag}|${reserve}|${state}`; if (key === this.key) return; this.key = key; const { g, c } = this, W = c.width, H = c.height, low = mag <= size * .25, col = low ? '#ff9a3c' : '#5ff2ff';
     g.globalAlpha = 1; const bg = g.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#02161b'); bg.addColorStop(1, '#010a0d'); g.fillStyle = bg; g.fillRect(0, 0, W, H); g.fillStyle = 'rgba(120,240,255,.035)'; for (let y = 0; y < H; y += 4) g.fillRect(0, y, W, 1.6);
     g.fillStyle = g.strokeStyle = col; g.lineWidth = 2.5; g.globalAlpha = .55; g.beginPath(); g.moveTo(10, 26); g.lineTo(10, 10); g.lineTo(26, 10); g.moveTo(W - 26, H - 10); g.lineTo(W - 10, H - 10); g.lineTo(W - 10, H - 26); g.stroke(); g.globalAlpha = 1;
-    if (this.big) {
+    if (this.mode === 'marksman') { // one large digit beside a tide gauge: the level drops a mark with every round
+      const dh = H * .52, dw = dh * .58, x0 = W * .11, y0 = H * .21; g.save(); g.shadowColor = col; g.shadowBlur = 14; this.digit(x0, y0, dw, dh, mag); g.restore(); const gx = W * .42, gw = W * .15, gy = H * .20, gh = H * .55, st = gh / size;
+      for (let i = 0; i < size; i++) { const y = gy + gh - (i + 1) * st; g.globalAlpha = i < mag ? 1 : .12; g.fillRect(gx, y + 2, gw * (i % 3 === 2 ? 1 : .72), st - 5); } g.globalAlpha = .55; g.fillRect(gx - 9, gy, 2.5, gh); g.globalAlpha = .9;
+      g.font = '700 25px ui-monospace,Menlo,Consolas,monospace'; g.textBaseline = 'top'; g.fillText(state === 'reload' ? 'LOADING' : low ? 'LOW TIDE' : 'LONG 9', W * .63, H * .21); g.globalAlpha = .6; g.fillText('RES ' + String(reserve).padStart(2, '0'), W * .63, H * .37); g.globalAlpha = .35; g.fillRect(W * .63, H * .54, W * .28, 2); g.globalAlpha = .6; g.fillText('x2.5', W * .63, H * .59); g.globalAlpha = 1;
+    } else if (this.mode === 'carbine') {
       const dh = H * .60, dw = dh * .56, x0 = W * .09, y0 = H * .20; g.save(); g.shadowColor = col; g.shadowBlur = 14; g.transform(1, 0, -.10, 1, y0 * .1 + dh * .10, 0); this.digit(x0, y0, dw, dh, Math.floor(mag / 10) % 10); this.digit(x0 + dw * 1.22, y0, dw, dh, mag % 10); g.restore();
       const rx = W * .60; g.font = '700 21px ui-monospace,Menlo,Consolas,monospace'; g.textBaseline = 'top'; g.globalAlpha = .85; g.fillText(state === 'reload' ? 'CYCLING' : low ? 'LOW FEED' : 'KV-40', rx, H * .19); g.globalAlpha = .6; g.fillText('RES ' + String(reserve).padStart(3, '0'), rx, H * .35); g.globalAlpha = 1;
       for (let i = 0; i < size; i++) { g.globalAlpha = i < mag ? 1 : .12; g.fillRect(rx + (i % 10) * W * .0325, H * .54 + Math.floor(i / 10) * H * .105, W * .021, H * .075); }
@@ -67,13 +75,33 @@ export class Readout {
   }
 }
 
+// Eyepiece of the Longshore. While aiming, a depth mask (view.js) removes the tube and barrel behind the glass, so the lens shows the magnified world and nothing else.
+// uAds opens the picture from the middle like an eye coming up to the glass. Nine ticks along the bottom are the rounds left.
+const SCOPE = `uniform mat3 uAxis; uniform float uGlow, uScale, uAds, uMag; varying vec3 vP; varying vec2 vUv;
+      float ln(float d, float w){ float a = fwidth(d) + 1e-6; return 1. - smoothstep(w, w + a * 1.4, d); }
+      void main(){
+        vec3 d = uAxis * normalize(vP); vec2 a = vec2(d.x, d.y) / max(-d.z, .05) / uScale, b = abs(a), q = vUv * 2. - 1.;
+        float k = ln(b.y, .00042) * step(.022, b.x) * step(b.x, .150); k = max(k, ln(b.x, .00042) * step(a.y, -.026) * step(-.112, a.y));
+        float tx = abs(fract(b.x / .02 + .5) - .5) * .02, ty = abs(fract(b.y / .017 + .5) - .5) * .017, big = .0032 + .0026 * step(.099, b.x);
+        k = max(k, ln(tx, .0004) * step(b.y, big) * step(.03, b.x) * step(b.x, .150)); k = max(k, ln(ty, .0004) * step(b.x, .0085 - b.y * .035) * step(a.y, -.026) * step(-.112, a.y)); k *= .8;
+        float bx = (a.x + .045) / .01; float id = floor(bx), bar = step(0., bx) * step(bx, 9.) * step(.22, fract(bx)) * step(abs(a.y + .136), .0042); k = max(k, bar * (id < uMag ? 1. : .14));
+        float c = ln(abs(a.y + b.x * 1.05), .0010) * step(b.x, .0125); c = max(c, ln(length(a), .0009));
+        vec3 col = vec3(.55, 3.3, 3.8) * k * (1. - c) + vec3(6., 2.0, .30) * c; if (uMag < 2.5) col = mix(col, vec3(5.2, 1.7, .25) * max(k, c), bar);
+        vec2 m = abs(q) * vec2(33.4, 27.); float e = max(max(m.x - 33.4, m.y - 27.), (m.x + m.y - 51.6) * .707); if (e > .3) discard; float rim = smoothstep(-2.4, -.1, e), open = smoothstep(.30, .92, uAds);
+        float shut = uAds < .02 ? 0. : clamp(smoothstep(open * 1.9 - .5, open * 1.9, length(q)), 0., 1.) * smoothstep(.02, .3, uAds);
+        float sheen = smoothstep(.55, 0., abs(q.x * .7 + q.y - .75)) * (1. - uAds) * .6; vec3 coat = vec3(.010, .030, .042) * sheen + vec3(.0010, .0036, .0050) * rim;
+        float dark = max(shut, rim * .75) ; gl_FragColor = vec4(col * uGlow * uAds * (1. - shut) + coat, max(max(min(1., k + c) * .8 * uAds, dark), .30 * (1. - uAds)));
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`;
+
 // Collimated reticle: drawn where the gun's bore direction meets the eye ray, so it behaves like a real red dot (no parallax) and sits dead centre when the gun is square.
 export function reticleMaterial(kind) {
   const m = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
-    uniforms: { uAxis: { value: new THREE.Matrix3() }, uGlow: { value: 1 }, uScale: { value: 1 } },
+    uniforms: { uAxis: { value: new THREE.Matrix3() }, uGlow: { value: 1 }, uScale: { value: 1 }, ...(kind === 'marksman' ? { uAds: { value: 0 }, uMag: { value: 9 } } : {}) },
     vertexShader: 'varying vec3 vP; varying vec2 vUv; void main(){ vUv = uv; vec4 p = modelViewMatrix * vec4(position,1.); vP = p.xyz; gl_Position = projectionMatrix * p; }',
-    fragmentShader: `uniform mat3 uAxis; uniform float uGlow, uScale; varying vec3 vP; varying vec2 vUv;
+    fragmentShader: kind === 'marksman' ? SCOPE : `uniform mat3 uAxis; uniform float uGlow, uScale; varying vec3 vP; varying vec2 vUv;
       float ln(float d, float w){ float a = fwidth(d) + 1e-6; return 1. - smoothstep(w, w + a * 1.4, d); }
       void main(){
         vec3 d = uAxis * normalize(vP); vec2 a = vec2(d.x, d.y) / max(-d.z, .05) / uScale; float r = length(a), ang = atan(a.y, a.x);

@@ -30,6 +30,7 @@ export async function createMaterials(G, tick) {
   const jobs = {}; for (const n of [...TILED, 'asphalt']) { jobs[n + 'A'] = tex(n + '_a.webp', true); jobs[n + 'N'] = tex(n + '_n.jpg'); jobs[n + 'O'] = tex(n + '_o.webp'); }
   for (let k = 0; k < SKINS; k++) { jobs['c' + k] = tex(`cont_${k}.webp`, true); jobs['co' + k] = tex(`cont_${k}_o.webp`); }
   Object.assign(jobs, { signs: tex('signs.webp', true, { clamp: true }), decals: tex('decals.webp', true, { clamp: true }), gp: tex('ground_paint.webp', false, { clamp: true, flip: false }), gw: tex('ground_world.webp', false, { clamp: true, flip: false }), wn: tex('water_n.jpg') });
+  const rail = G.layout.id === 1; if (rail) Object.assign(jobs, { bA: tex('ballast_a.webp', true), bN: tex('ballast_n.jpg'), bO: tex('ballast_o.webp'), fence: tex('fence.webp', true) });
   const T = Object.fromEntries(await Promise.all(Object.entries(jobs).map(async ([k, p]) => [k, await p])));
   const M = {}, std = o => new THREE.MeshStandardMaterial(o);
   const mean = { paint: .6, panel: .71, steel: .22, concrete: .20, wood: .10, wrap: .32, rubber: .015 };
@@ -51,8 +52,8 @@ export async function createMaterials(G, tick) {
   hook(M.ground, 'ground', sh => {
     sh.uniforms.lvPaint = { value: T.gp }; sh.uniforms.lvWorld = { value: T.gw };
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D lvPaint, lvWorld;').replace('#include <color_fragment>', /* glsl */`
-  vec2 lvP = vec2( vMapUv.x, - vMapUv.y ) * 2.4, lvUv = ( lvP + vec2( 30., 50. ) ) / vec2( 60., 104. );
-  vec3 lvPm = texture2D( lvPaint, lvUv ).rgb, lvWm = texture2D( lvWorld, lvUv ).rgb;
+  vec2 lvP = vec2( vMapUv.x, - vMapUv.y ) * 2.4, lvUv = ( lvP + vec2( 30., 50. ) ) / vec2( 60., 104. ), lvWv = ( lvP + vec2( 66., 50. ) ) / vec2( 96., 104. );
+  vec3 lvPm = texture2D( lvPaint, lvUv ).rgb, lvWm = texture2D( lvWorld, lvWv ).rgb;
   float lvBig = texture2D( map, vMapUv * .19 + .4 ).g * 7., lvMid = texture2D( map, vMapUv.yx * .47 ).g * 7., lvFine = diffuseColor.g * 7.;
   float lvSlab = 1. - smoothstep( 4.75, 4.85, lvP.y );
   diffuseColor.rgb = mix( diffuseColor.rgb * 1.25, vec3( .150, .148, .138 ) * ( .72 + .28 * lvFine ), lvSlab * .75 );
@@ -64,6 +65,42 @@ export async function createMaterials(G, tick) {
   diffuseColor.rgb *= ( 1. - .7 * smoothstep( .15, .6, lvPm.b ) ) * mix( .35, 1., lvWm.g );`)
       .replace('#include <aomap_fragment>', '#include <aomap_fragment>\nreflectedLight.indirectDiffuse *= lvWm.g; reflectedLight.indirectSpecular *= mix( .3, 1., lvWm.g );');
   });
+  if (rail) { railGround(M, T, std); M.fence = std({ map: T.fence, transparent: true, depthWrite: false, side: THREE.DoubleSide, roughness: .4, metalness: .6 }); }
+  // mains lamps: onlamp / onsign wake up in a wave from the substation switch, offlamp pulses until then
+  M.power = { on: { value: -1 }, at: { value: new THREE.Vector2(...(G.layout.objectives?.power ? [G.layout.objectives.power.p[0], G.layout.objectives.power.p[2]] : [0, 0])) } };
+  M.onlamp = mains(em(14), M.power, .0015, 1); M.onsign = mains(em(3.2), M.power, .035, 1); M.offlamp = mains(em(7), M.power, 1, 0);
   for (const [k, m] of Object.entries(M)) if (m.isMaterial) m.name = 'level_' + k;
   return { M, T };
+}
+// seconds since the switch closed run through power.on; every lamp strikes a little later the further out it is, and stutters first like a tube
+function mains(m, power, dead, live) {
+  return hook(m, 'mains' + live, sh => {
+    sh.uniforms.lvOn = power.on; sh.uniforms.lvAt = power.at;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 lvW;').replace('#include <project_vertex>', '#include <project_vertex>\nlvW = ( modelMatrix * vec4( transformed, 1. ) ).xyz;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float lvOn; uniform vec2 lvAt; varying vec3 lvW;').replace('#include <emissivemap_fragment>', /* glsl */`#include <emissivemap_fragment>
+  { float h = fract( sin( dot( floor( lvW.xz * .5 ), vec2( 12.99, 78.23 ) ) ) * 437.58 ), q = lvOn < 0. ? -1. : lvOn - distance( lvW.xz, lvAt ) * .030 - h * .25;
+    float k = q < 0. ? 0. : q < .5 ? step( .5, fract( q * 8. + h * 5. ) ) * .7 : 1. + 1.4 * exp( ( .5 - q ) * 4. );
+    ${live ? `totalEmissiveRadiance *= max( k, ${dead.toFixed(3)} );` : `totalEmissiveRadiance *= q < 0. ? .25 + .95 * smoothstep( .2, .9, sin( lvOn * -2.6 + h * .6 ) ) : 0.;`} }`);
+  });
+}
+// Rail yard floor: crushed stone in the track beds, trodden cinder and mud between them, moss where nobody walks. Same puddle map as the asphalt.
+function railGround(M, T, std) {
+  const m = M.rground = std({ map: T.bA, normalMap: T.bN, roughnessMap: T.bO, roughness: 1, metalness: 0 }); m.normalScale.setScalar(1.25); m.userData.swKind = 'ground';
+  hook(m, 'rground', sh => {
+    sh.uniforms.lvWorld = { value: T.gw };
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D lvWorld; vec2 lvNs;').replace('#include <color_fragment>', /* glsl */`
+  vec2 lvP = vec2( vMapUv.x, - vMapUv.y ) * 2.4; vec3 lvWm = texture2D( lvWorld, ( lvP + vec2( 66., 50. ) ) / vec2( 96., 104. ) ).rgb;
+  vec3 lvBig = texture2D( map, vMapUv * .13 + .3 ).rgb * 5.; float lvN = texture2D( map, vMapUv.yx * .41 ).g * 5.;
+  float lvD = min( min( abs( lvP.x + 40. ), abs( lvP.x + 46.5 ) ), abs( lvP.x + 53. ) ) + 9. * step( lvP.y, -36. );
+  lvD = min( lvD, abs( lvP.x + 61.1 ) + 9. * step( lvP.y, 8. ) ); float lvStone = max( step( lvP.x, -53. ) * step( lvP.y, -28. ) * .8, 0. );
+  float lvBed = max( 1. - smoothstep( 1.45, 1.95, lvD + ( lvN - 1. ) * .30 ), lvStone );
+  vec3 lvFineS = texture2D( map, vMapUv * 2.7 ).rgb; vec3 lvCin = mix( vec3( .105, .094, .080 ), vec3( .150, .128, .100 ), clamp( lvBig.g - .55, 0., 1. ) ) * ( .45 + lvFineS.g * 3.0 );
+  float lvLoose = smoothstep( 1.02, 1.3, lvBig.b + ( lvN - 1. ) * .5 ) * ( 1. - lvBed ); lvCin = mix( lvCin * mix( .7, 1.15, smoothstep( .7, 1.2, lvBig.r ) ), diffuseColor.rgb * 1.25, lvLoose * .8 ); // stones kicked out of the beds
+  float lvMoss = smoothstep( .95, 1.35, lvBig.r + lvN * .25 ) * ( 1. - lvBed * .75 ) * ( 1. - smoothstep( .1, .4, lvWm.r ) ); lvCin = mix( lvCin, vec3( .070, .092, .040 ) * ( .5 + lvFineS.g * 3. ), lvMoss * .65 );
+  diffuseColor.rgb = mix( lvCin, diffuseColor.rgb * 1.45 * mix( 1., .72, smoothstep( .9, .2, lvD ) ), lvBed );
+  diffuseColor.rgb *= ( .40 + 1.1 * lvWm.b ) * mix( .35, 1., lvWm.g ); lvNs = normalScale * mix( .20 + .25 * lvLoose, 1., lvBed );`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix( .93, roughnessFactor, max( lvBed, lvLoose ) );')
+      .replace('#include <normal_fragment_maps>', '#define normalScale lvNs\n#include <normal_fragment_maps>\n#undef normalScale')
+      .replace('#include <aomap_fragment>', '#include <aomap_fragment>\nreflectedLight.indirectDiffuse *= lvWm.g; reflectedLight.indirectSpecular *= mix( .3, 1., lvWm.g );');
+  });
 }

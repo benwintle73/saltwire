@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { clamp, rnd } from './util.js';
+import { clamp, rnd } from './util.js'; import { createWorldFx } from './worldfx.js';
 // All weapon effects. Everything is a fixed pool written into ring buffers; motion runs in vertex shaders, so nothing allocates while playing.
 //  world: tracers, sparks/streaks (additive), smoke/dust/water/mist (soft), bullet holes, casings, ripples, enemy muzzle flashes     view: muzzle star/core/jets, barrel smoke
 const HDR = { side: THREE.DoubleSide, depthWrite: false, transparent: true, fog: false }, addv = { ...HDR, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor };
@@ -10,11 +10,11 @@ const quad = () => { const g = new THREE.InstancedBufferGeometry(); g.setAttribu
 class Pool {
   constructor(n, spec, mat, parent, order = 0) {
     this.n = n; this.i = 0; this.lo = n; this.hi = -1; const g = this.g = quad(); g.instanceCount = n; this.a = {}; for (const k in spec) { const a = new THREE.InstancedBufferAttribute(new Float32Array(n * spec[k]), spec[k]); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(k, a); this.a[k] = a; }
-    if (this.a.aT) for (let i = 0; i < n; i++) { this.a.aT.array[i * spec.aT] = -99; this.a.aT.array[i * spec.aT + 1] = .01; } mat.userData.noWet = true; this.mesh = new THREE.Mesh(g, mat); this.mesh.frustumCulled = false; this.mesh.renderOrder = order; this.mesh.matrixAutoUpdate = false; parent.add(this.mesh); this.used = 0;
+    if (this.a.aT) for (let i = 0; i < n; i++) { this.a.aT.array[i * spec.aT] = -99; this.a.aT.array[i * spec.aT + 1] = .01; } mat.userData.noWet = true; this.mesh = new THREE.Mesh(g, mat); this.mesh.frustumCulled = false; this.mesh.renderOrder = order; this.mesh.matrixAutoUpdate = false; parent.add(this.mesh); this.used = 0; this.mesh.onAfterRender = () => { if (this.sent) { this.sent = false; this.lo = this.n; this.hi = -1; } };
   }
   next() { const i = this.i; this.i = (i + 1) % this.n; if (i < this.lo) this.lo = i; if (i > this.hi) this.hi = i; return i; }
   set(k, i, a, b, c, d) { const t = this.a[k], s = t.itemSize, A = t.array; A[i * s] = a; if (s > 1) A[i * s + 1] = b; if (s > 2) A[i * s + 2] = c; if (s > 3) A[i * s + 3] = d; }
-  flush() { if (this.hi < 0) return; for (const k in this.a) { const t = this.a[k]; t.clearUpdateRanges(); t.addUpdateRange(this.lo * t.itemSize, (this.hi - this.lo + 1) * t.itemSize); t.needsUpdate = true; } this.lo = this.n; this.hi = -1; }
+  flush() { if (this.hi < 0) return; for (const k in this.a) { const t = this.a[k]; t.clearUpdateRanges(); t.addUpdateRange(this.lo * t.itemSize, (this.hi - this.lo + 1) * t.itemSize); t.needsUpdate = true; } this.sent = true; } // the range keeps growing until it has been drawn: several steps may run between two frames
 }
 
 function noiseTex(S = 256) { // tiling fbm in rg, smoke puffs read it twice at different scales
@@ -52,7 +52,7 @@ export function createFx(G, view) {
   const amb = p => clamp((G.lighting.ambientAt?.(p) ?? .5) * 1.1 + .10, .08, 1);
 
   // ---- streaks: sparks with drag, gravity and one floor bounce, stretched along their velocity
-  const sparks = new Pool(640, { aP: 4, aV: 4, aT: 4, aC: 4 }, mat(addv, `
+  const sparks = new Pool(800, { aP: 4, aV: 4, aT: 4, aC: 4 }, mat(addv, `
     attribute vec4 aP, aV, aT, aC; varying vec2 vU; varying vec3 vC; // aP pos+floor, aV vel+gravity, aT birth life width stretch, aC rgb+drag
     vec3 at(float t){ float d = aC.w, k = (1. - exp(-d * t)) / d; vec3 p = aP.xyz + aV.xyz * k; p.y -= aV.w * .5 * t * t; if (p.y < aP.w) { float q = max((aP.w - p.y), 0.); p.y = aP.w + q * .42 * exp(-q * 1.4); } return p; }
     void main(){ float t = uT - aT.x, k = t / aT.y; vU = position.xy; if (k < 0. || k > 1.) { gl_Position = vec4(2., 2., 2., 1.); return; }
@@ -62,7 +62,7 @@ export function createFx(G, view) {
   function spark(p, v, life, w, stretch, r, g, b, grav = 9.8, drag = 1.6, floor = 0) { const i = sparks.next(); sparks.set('aP', i, p.x, p.y, p.z, floor + .012); sparks.set('aV', i, v.x, v.y, v.z, grav); sparks.set('aT', i, now(), life, w, stretch); sparks.set('aC', i, r, g, b, drag); }
 
   // ---- soft puffs: dust, smoke, spray, mist, and small hard chips (kind 1)
-  const puffs = new Pool(420, { aP: 4, aV: 4, aT: 4, aC: 4, aK: 4 }, mat({ ...HDR, blending: THREE.NormalBlending }, `
+  const puffs = new Pool(560, { aP: 4, aV: 4, aT: 4, aC: 4, aK: 4 }, mat({ ...HDR, blending: THREE.NormalBlending }, `
     attribute vec4 aP, aV, aT, aC, aK; varying vec2 vU; varying vec4 vC, vK; varying float vA; // aT birth life size0 size1, aK kind seed spin drag
     void main(){ float t = uT - aT.x, k = t / aT.y; vU = position.xy; vK = aK; if (k < 0. || k > 1.) { gl_Position = vec4(2., 2., 2., 1.); return; }
       float d = aK.w, e = (1. - exp(-d * t)) / d; vec3 p = aP.xyz + aV.xyz * e; p.y -= aV.w * .5 * t * t; float land = 0.; if (p.y < aP.w && aV.w > 1.) { p.y = aP.w; land = 1.; } vec4 m = viewMatrix * vec4(p, 1.); float s = mix(aT.z, aT.w, 1. - (1. - k) * (1. - k)), an = aK.y * 6.28 + aK.z * t * (1. - land); mat2 r = mat2(cos(an), sin(an), -sin(an), cos(an)); vec2 q = position.xy; if (aK.x > .5) q.y *= .55; m.xy += r * q * s; vA = k; vC = aC; gl_Position = projectionMatrix * m; }`,
@@ -102,7 +102,7 @@ export function createFx(G, view) {
   { const n = hullG.attributes.position.count, c = new Float32Array(n * 3); for (let i = 0; i < n; i++) c.set(hullG.attributes.position.getY(i) < -.0139 ? [.62, .42, .16] : [.03, .17, .19], i * 3); hullG.setAttribute('color', new THREE.BufferAttribute(c, 3)); }
   const shells = [[brassG, 28, new THREE.MeshStandardMaterial({ name: 'casing', color: new THREE.Color(.86, .58, .22), metalness: .7, roughness: .36 }), .020], [hullG, 10, new THREE.MeshStandardMaterial({ name: 'hull', vertexColors: true, metalness: .35, roughness: .38 }), .030]].map(([g, n, m, half]) => { m.userData.noWet = true; const o = new THREE.InstancedMesh(g, m, n); o.frustumCulled = false; o.instanceMatrix.setUsage(THREE.DynamicDrawUsage); M4.makeScale(0, 0, 0); for (let i = 0; i < n; i++) o.setMatrixAt(i, M4); scene.add(o); return { o, i: 0, n, half, b: Array.from({ length: n }, () => ({ on: false, p: V(), v: V(), q: new THREE.Quaternion(), w: V(), rung: 0, floor: 0, s: 1, t: 0 })) }; });
   function shell(p, type) {
-    const S = shells[type], b = S.b[S.i]; S.i = (S.i + 1) % S.n; const e = camera.matrixWorld.elements, big = type; b.on = true; b.p.copy(p); b.rung = 0; b.t = 0; b.s = 1.15; const r = rnd(1.5, 2.3) * (big ? .8 : 1), u = rnd(1.1, 1.9), f = rnd(-.2, .55); // right, up, slightly back
+    const S = shells[type === 1 ? 1 : 0], b = S.b[S.i]; S.i = (S.i + 1) % S.n; const e = camera.matrixWorld.elements, big = type; b.id = ['carbine', 'shotgun', 'marksman'][type]; b.on = true; b.p.copy(p); b.rung = 0; b.t = 0; b.s = type === 2 ? 1.95 : 1.15; const r = rnd(1.5, 2.3) * (big ? .8 : 1), u = rnd(1.1, 1.9), f = rnd(-.2, .55); // right, up, slightly back
     b.v.set(e[0] * r + e[4] * u + e[8] * f, e[1] * r + e[5] * u + e[9] * f, e[2] * r + e[6] * u + e[10] * f).add(G.player.vel); b.q.setFromRotationMatrix(camera.matrixWorld).multiply(Q.setFromAxisAngle(T1.set(1, 0, 0), -1.57)); b.w.set(rnd(9), rnd(26), rnd(14)); b.floor = physics.groundHeight(p.x, p.z, p.y + .1, .02);
   }
   function stepShells(dt) {
@@ -110,8 +110,8 @@ export function createFx(G, view) {
       let dirty = false; for (let i = 0; i < S.n; i++) {
         const b = S.b[i]; if (!b.on) continue; dirty = true; b.t += dt; b.v.y -= 9.8 * dt; const ox = b.p.x, oz = b.p.z; b.p.addScaledVector(b.v, dt); const near = physics.near(b.p.x, b.p.z);
         for (let j = 0; j < near.length; j++) { const x = near[j]; if (b.p.y < x.y + x.hy - .02 && b.p.y > x.y - x.hy && physics.overlap(x, b.p.x, b.p.z, .01)) { b.p.x = ox; b.p.z = oz; b.v.x *= -.4; b.v.z *= -.4; b.w.multiplyScalar(-.6); break; } } // wall
-        b.floor = physics.groundHeight(b.p.x, b.p.z, b.p.y + .08, .01); const rad = S === shells[1] ? .0098 : .0046, w = b.w.length(); if (w > .01) b.q.premultiply(Q.setFromAxisAngle(T1.copy(b.w).divideScalar(w), w * dt));
-        if (b.p.y < b.floor + rad) { b.p.y = b.floor + rad; const vy = -b.v.y; if (b.rung === 0 || (b.rung === 1 && vy > .8)) { const s = physics.surfaceAt(b.p.x, b.p.z, b.p.y); if (b.rung === 0) E.emit('weapon:shell', { pos: b.p.clone(), surface: s, id: S === shells[1] ? 'shotgun' : 'carbine' }); if (s === 'wet') ring(b.p, .10, .35, .22); b.rung++; }
+        b.floor = physics.groundHeight(b.p.x, b.p.z, b.p.y + .08, .01); const rad = S === shells[1] ? .0098 : .0040 * b.s, w = b.w.length(); if (w > .01) b.q.premultiply(Q.setFromAxisAngle(T1.copy(b.w).divideScalar(w), w * dt));
+        if (b.p.y < b.floor + rad) { b.p.y = b.floor + rad; const vy = -b.v.y; if (b.rung === 0 || (b.rung === 1 && vy > .8)) { const s = physics.surfaceAt(b.p.x, b.p.z, b.p.y); if (b.rung === 0) E.emit('weapon:shell', { pos: b.p.clone(), surface: s, id: b.id }); if (s === 'wet') ring(b.p, .10, .35, .22); b.rung++; }
           b.v.y = vy > .35 ? vy * rnd(.28, .46) : 0; b.v.x *= .62; b.v.z *= .62; b.w.multiplyScalar(.55); T1.set(0, 1, 0).applyQuaternion(b.q); T2.set(T1.x, 0, T1.z).normalize(); if (T2.lengthSq() < .1) T2.set(1, 0, 0); Q.setFromUnitVectors(T1, T2); Q2.identity().slerp(Q, vy > .35 ? .45 : 1); b.q.premultiply(Q2); // topple flat
           if (b.v.lengthSq() < .02 || b.t > 4) b.on = false; }
         S.o.setMatrixAt(i, M4.compose(b.p, b.q, Sc.setScalar(b.s)));
@@ -136,7 +136,7 @@ export function createFx(G, view) {
       N.set(0, 1, 0); basis(N); for (let i = 0; i < 12 * few; i++) { cone(N, .5, rnd(1.6, 4.4)); spark(at, tmp, rnd(.28, .52), .0055, .022, .55 * A + .08, .72 * A + .10, .85 * A + .12, 11, 1.1, -9); } for (let i = 0; i < 3 * few; i++) puff(at, cone(N, .28, rnd(1.2, 3)), rnd(.28, .5), .035, rnd(.14, .24), .62 * A, .74 * A, .82 * A, .5, 0, 5, 3); ring(p, .34, .7, 1.1); ring(p, .20, .45, .8);
     }
   }
-  let sc = 0; const i5 = () => (sc = (sc + 1) % 3) === 0, V0 = V(), V1 = V();
+  const few = G.mobile ? .55 : 1; let sc = 0; const i5 = () => (sc = (sc + 1) % 3) === 0, V0 = V(), V1 = V();
   function bodyHit({ point: p, normal: n, dir, part, killed }) {
     if (!p) return; const A = amb(p); N.copy(n || dir); if (!n) N.negate(); basis(N); Ref.copy(dir).negate().lerp(N, .5).normalize(); V0.copy(p).addScaledVector(N, .03); const c = part === 'head' ? 14 : 8;
     for (let i = 0; i < c; i++) spark(V0, cone(Ref, .9, rnd(1.6, 6.5)), rnd(.12, .4), .003, .018, part === 'head' ? 13 : 9, part === 'head' ? 5 : 5.2, part === 'head' ? 1.2 : 2.6, 11, 2, 0); for (let i = 0; i < 6; i++) puff(V0, cone(Ref, .9, rnd(1.2, 3.8)), rnd(.45, .8), rnd(.008, .02), .013, .15 * A, .17 * A, .18 * A, 1, 1, 9.8, .9, 15, 0);
@@ -147,7 +147,7 @@ export function createFx(G, view) {
   const vf = new THREE.Group(); vf.visible = true; viewScene.add(vf); const fu = { uK: { value: 1 }, uSeed: { value: 0 }, uSpk: { value: 5 } };
   const vmat = f => mat({ ...addv, side: THREE.DoubleSide, uniforms: fu, depthTest: true }, 'varying vec2 vU; void main(){ vU = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', `varying vec2 vU; uniform float uK, uSeed, uSpk; ${FLASH_FRAG} void main(){ ${f} ${OUTF} }`), plane = new THREE.PlaneGeometry(2, 2);
   const star = new THREE.Mesh(plane, vmat('gl_FragColor = vec4(flash(vU, uK, uSeed, uSpk, uN), 1.);')), JET = 'float x = vU.y * .5 + .5, n = texture2D(uN, vec2(vU.x * .3 + uSeed, x * .5 - uK * .4 + uSeed * 5.)).r; float w = mix(.18, .75, x); float e = smoothstep(w, 0., abs(vU.x) + (n - .5) * .5 * x) * pow(1. - x, 1.5) * smoothstep(0., .06, x) * smoothstep(1., .6, x + (n - .5) * .5) * smoothstep(1., .6, abs(vU.x)) * (1. - uK) * 1.5; gl_FragColor = vec4(e * mix(vec3(1., .28, .05), vec3(1., .82, .5), clamp(e, 0., 1.)) * 9., 1.);', jets = [0, 1, 2, 3].map(() => new THREE.Mesh(plane, vmat(JET)));
-  for (const o of [star, ...jets]) { o.frustumCulled = false; o.renderOrder = 8; o.material.userData.noWet = true; o.visible = false; vf.add(o); } let fk = 2, fd = .05, heat = 0, wisp = 0, last = 9, shotgun = false; const jl = [.1, .1, .1, .1], mp = V(), prev = new THREE.Matrix4(), inv = new THREE.Matrix4();
+  for (const o of [star, ...jets]) { o.frustumCulled = false; o.renderOrder = 8; o.material.userData.noWet = true; o.visible = false; vf.add(o); } let fk = 2, fd = .05, heat = 0, wisp = 0, last = 9, shotgun = false, heavy = false; const jl = [.1, .1, .1, .1], mp = V(), prev = new THREE.Matrix4(), inv = new THREE.Matrix4();
   // barrel smoke: a ribbon of points simulated in world space (so it trails when you turn), drawn in the view scene
   const RN = 40, rb = Array.from({ length: RN }, () => ({ p: V(), v: V(), a: 0, t: 9 })), rg = new THREE.BufferGeometry(), rp = new Float32Array(RN * 6), ra = new Float32Array(RN * 6); let rh = 0, rAcc = 0; rg.setAttribute('position', new THREE.BufferAttribute(rp, 3).setUsage(THREE.DynamicDrawUsage)); rg.setAttribute('aS', new THREE.BufferAttribute(ra, 3).setUsage(THREE.DynamicDrawUsage)); rg.setIndex(Array.from({ length: RN - 1 }, (_, i) => [i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2]).flat());
   const ribbon = new THREE.Mesh(rg, mat({ ...HDR, side: THREE.DoubleSide }, 'attribute vec3 aS; varying vec3 vS; void main(){ vS = aS; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', `varying vec3 vS; uniform vec3 uC; void main(){ float x = vS.x, n = texture2D(uN, vec2(x * .22 + vS.z * .5, vS.z * .9 - uT * .05)).r, n2 = texture2D(uN, vec2(x * .5, vS.z * 2.3)).g; float e = smoothstep(1., .15, abs(x) + (n - .5) * .7); float a = e * vS.y * (.35 + 1.1 * n * n2 * 1.6); gl_FragColor = vec4(uC * (.8 + n * .5), clamp(a, 0., .8)); ${OUTF} }`)); ribbon.material.uniforms.uC = { value: new THREE.Color(.2, .24, .27) }; ribbon.material.userData.noWet = true; ribbon.frustumCulled = false; ribbon.renderOrder = 6; viewScene.add(ribbon);
@@ -156,14 +156,17 @@ export function createFx(G, view) {
   function vpuff(p, v, life, s0, s1, c, a) { const i = vp.next(); vp.set('aP', i, p.x, p.y, p.z, -99); vp.set('aV', i, v.x, v.y, v.z, -.25); vp.set('aT', i, now(), life, s0, s1); vp.set('aC', i, c * .92, c, c * 1.06, a); vp.set('aK', i, 0, Math.random(), rnd(1.2), 4.5); }
 
   function muzzle(d, world) {
-    shotgun = d.id === 'shotgun'; fk = 0; fd = shotgun ? .085 : .078; last = 0; heat = Math.min(1, heat + (shotgun ? .7 : .11)); fu.uSeed.value = Math.random(); fu.uSpk.value = shotgun ? 7 : 4 + Math.floor(Math.random() * 3); const s = shotgun ? rnd(.17, .22) : rnd(.08, .15); star.scale.setScalar(s); star.rotation.z = Math.random() * 6.28;
-    jets.forEach((j, i) => { jl[i] = (shotgun ? .16 : .09) * rnd(.45, 1.4); }); G.lighting.flash?.({ pos: world, color: d.flash.color, intensity: d.flash.intensity * rnd(.85, 1.15), dur: d.flash.dur, view: true });
+    shotgun = d.id === 'shotgun'; heavy = d.id === 'marksman'; fk = 0; fd = shotgun ? .085 : heavy ? .095 : .078; last = 0; heat = Math.min(1, heat + (shotgun ? .7 : heavy ? .75 : .11)); fu.uSeed.value = Math.random(); fu.uSpk.value = shotgun || heavy ? 7 : 4 + Math.floor(Math.random() * 3); const s = shotgun ? rnd(.17, .22) : heavy ? rnd(.15, .19) : rnd(.08, .15); star.scale.setScalar(s); star.rotation.z = Math.random() * 6.28;
+    jets.forEach((j, i) => { jl[i] = heavy ? (i < 2 ? .22 : .17) * rnd(.8, 1.25) : (shotgun ? .16 : .09) * rnd(.45, 1.4); }); G.lighting.flash?.({ pos: world, color: d.flash.color, intensity: d.flash.intensity * rnd(.85, 1.15), dur: d.flash.dur, view: true });
     mp.setFromMatrixPosition(view.gun.muzzle.matrixWorld); const L = amb(camera.position) * .5 + .12; for (let i = 0; i < (shotgun ? 6 : 1); i++) vpuff(mp, V1.set(rnd(.35), rnd(.05, .4), rnd(-1.6, -.4)).multiplyScalar(shotgun ? 1.3 : .8), rnd(.35, .8), .02, rnd(.07, .13) * (shotgun ? 1.7 : 1), L, shotgun ? .5 : .26);
-    basis(G.player.forward); if (shotgun) for (let i = 0; i < 9; i++) spark(world, cone(G.player.forward, .35, rnd(6, 17)), rnd(.08, .26), .0026, .012, 10, 5, 1.2, 8, 3, -9); else if (Math.random() < .4) spark(world, cone(G.player.forward, .3, rnd(7, 15)), .14, .0022, .010, 9, 5, 1.6, 6, 3, -9);
+    if (heavy) { // three baffles throw the gas out to both sides and back, and the pressure lifts wet dust in front
+      for (const sd of [-1, 1]) for (let i = 0; i < 3; i++) vpuff(mp, V1.set(sd * rnd(1.2, 2.6), rnd(.1, .5), rnd(-.2, .9)), rnd(.35, .7), .025, rnd(.10, .17), L, .42);
+      for (let i = 0; i < 4 * few; i++) { basis(G.player.forward); puff(world, cone(G.player.forward, .5, rnd(1, 5)), rnd(.5, 1.1), .05, rnd(.25, .5), .34 * L, .36 * L, .38 * L, .22, 0, -.1, 3); } }
+    basis(G.player.forward); if (heavy) for (let i = 0; i < 12; i++) { V1.setFromMatrixColumn(camera.matrixWorld, 0).multiplyScalar(i & 1 ? 1 : -1).addScaledVector(G.player.forward, .25); basis(V1); spark(world, cone(V1, .45, rnd(4, 12)), rnd(.08, .22), .0028, .012, 11, 6, 1.6, 8, 3, -9); } else if (shotgun) for (let i = 0; i < 9; i++) spark(world, cone(G.player.forward, .35, rnd(6, 17)), rnd(.08, .26), .0026, .012, 10, 5, 1.2, 8, 3, -9); else if (Math.random() < .4) spark(world, cone(G.player.forward, .3, rnd(7, 15)), .14, .0022, .010, 9, 5, 1.6, 6, 3, -9);
   }
   function stepView(dt) {
     fk += dt / fd; const on = fk < 1, m = view.gun.muzzle; star.visible = on; jets.forEach((j, i) => j.visible = on && i < (shotgun ? 4 : 4)); fu.uK.value = clamp(fk); last += dt; heat = Math.max(0, heat - dt * (last > .25 ? .34 : .05));
-    if (on) { mp.setFromMatrixPosition(m.matrixWorld); star.position.copy(mp); star.position.z -= .012; const q = view.root.quaternion; jets.forEach((j, i) => { const a = shotgun ? .785 + i * 1.571 : [0, Math.PI, .5, -.5 + Math.PI][i]; T1.set(Math.cos(a), Math.sin(a) * .8, -.35 - (shotgun ? .7 : 0)).normalize().applyQuaternion(q); T2.copy(mp).negate().normalize(); N.crossVectors(T1, T2).normalize(); T2.crossVectors(N, T1); M4.makeBasis(N, T1, T2); j.quaternion.setFromRotationMatrix(M4); const l = jl[i] * (.75 + fk * .5); j.scale.set(l * .42, l, 1); j.position.copy(mp).addScaledVector(T1, l * .95); j.position.z += shotgun ? 0 : .035; }); }
+    if (on) { mp.setFromMatrixPosition(m.matrixWorld); star.position.copy(mp); star.position.z -= .012; const q = view.root.quaternion; jets.forEach((j, i) => { const a = heavy ? [.12, Math.PI - .12, -.2, Math.PI + .2][i] : shotgun ? .785 + i * 1.571 : [0, Math.PI, .5, -.5 + Math.PI][i]; T1.set(Math.cos(a), Math.sin(a) * .8, heavy ? (i < 2 ? .28 : -.15) : -.35 - (shotgun ? .7 : 0)).normalize().applyQuaternion(q); T2.copy(mp).negate().normalize(); N.crossVectors(T1, T2).normalize(); T2.crossVectors(N, T1); M4.makeBasis(N, T1, T2); j.quaternion.setFromRotationMatrix(M4); const l = jl[i] * (.75 + fk * .5); j.scale.set(l * .42, l, 1); j.position.copy(mp).addScaledVector(T1, l * .95); j.position.z += shotgun ? 0 : heavy ? .02 + (i > 1) * .03 : .035; }); }
     // ribbon: starts once the burst stops, strength follows barrel heat
     camera.updateMatrixWorld(); mp.setFromMatrixPosition(m.matrixWorld).applyMatrix4(camera.matrixWorld); wisp = last > .07 && last < 2.6 ? clamp(heat * 1.5) * clamp((2.6 - last) / 1.4) : 0; rAcc += dt; const t = now(); let live = false; if (mp.distanceToSquared(rb[rh].p) > 1) for (const b of rb) { b.a = 0; b.p.copy(mp); } // teleport
     while (rAcc > .034) { rAcc -= .034; rh = (rh + 1) % RN; const b = rb[rh]; b.p.copy(mp); b.v.set(rnd(.02), .15 + rnd(.02), 0).addScaledVector(G.player.forward, .05); b.a = wisp; b.t = 0; }
@@ -173,7 +176,13 @@ export function createFx(G, view) {
 
   E.on('impact', impact); E.on('enemy:hit', bodyHit); E.on('tracer', o => tracer(o.from, o.to, o.source !== 'player'));
   E.on('enemy:fire', ({ enemy, pos, dir }) => { const p = V0.copy(pos); if (p.distanceToSquared(camera.position) > 6400) return; const i = flashes.next(); flashes.set('aP', i, p.x, p.y, p.z, rnd(.26, .42)); flashes.set('aT', i, now(), .06, Math.random(), 4 + Math.floor(Math.random() * 3)); G.lighting.flash?.({ pos: p, color: '#ff8a42', intensity: 15, dur: .06 }); if (dir) { basis(dir); const A = amb(p); puff(p, cone(dir, .3, 1), .5, .04, .22, .3 * A, .31 * A, .33 * A, .3); for (let k = 0; k < 2; k++) spark(p, cone(dir, .4, rnd(4, 10)), .13, .0028, .01, 11, 3.4, .7, 6, 3, -9); } });
-  const pools = [sparks, puffs, tracers, flashes, rings, vp];
-  U.uT.value = 1;
-  return { muzzle, shell, impact, bodyHit, tracer, update(dt) { U.uT.value += dt; stepShells(dt); stepView(dt); for (const p of pools) p.flush(); } };
+  // ---- electric arcs: a jagged path of glowing segments that jumps to a new shape a few times and is gone
+  const arcs = new Pool(72, { aA: 4, aB: 4, aC: 4 }, mat(addv, `attribute vec4 aA, aB, aC; varying vec2 vU; varying vec3 vC; // aA from+birth, aB to+life, aC rgb+width
+    void main(){ vU = position.xy; float k = (uT - aA.w) / aB.w; if (aA.w <= 0. || k < 0. || k > 1.) { gl_Position = vec4(2., 2., 2., 1.); return; } vec4 a = viewMatrix * vec4(aA.xyz, 1.), b = viewMatrix * vec4(aB.xyz, 1.); if (a.z > -.06 || b.z > -.06) { gl_Position = vec4(2., 2., 2., 1.); return; } vec2 d = a.xy / -a.z - b.xy / -b.z, s = normalize(vec2(-d.y, d.x) + 1e-6); vec4 m = mix(b, a, position.y * .5 + .5); m.xy += s * position.x * max(aC.w, -m.z * .0045); vC = aC.rgb * (1. - k * k) * (.6 + .4 * sin(uT * 170.)); gl_Position = projectionMatrix * m; }`,
+    `varying vec2 vU; varying vec3 vC; void main(){ float x = 1. - abs(vU.x), c = pow(x, 9.); gl_FragColor = vec4(vC * (c + x * x * .10) + vec3(c * c) * 6., 1.); ${OUTF} }`), scene, 7), A0 = V(), A1 = V();
+  function arc(a, b, w = .03, life = .07, R = 2.2, Gc = 5.2, B = 9) { const L = a.distanceTo(b), n = 6; A0.copy(a); for (let i = 1; i <= n; i++) { A1.lerpVectors(a, b, i / n); if (i < n) { A1.x += rnd(L * .11); A1.y += rnd(L * .11); A1.z += rnd(L * .11); } const k = arcs.next(); arcs.set('aA', k, A0.x, A0.y, A0.z, now()); arcs.set('aB', k, A1.x, A1.y, A1.z, life); arcs.set('aC', k, R, Gc, B, w); A0.copy(A1); } }
+
+  const pools = [sparks, puffs, tracers, flashes, rings, vp, arcs];
+  U.uT.value = 1; const world = createWorldFx(G, { spark, puff, ring, arc, amb });
+  return { world, arc, spark, puff, muzzle, shell, impact, bodyHit, tracer, update(dt) { U.uT.value += dt; stepShells(dt); stepView(dt); world.update(dt); for (const p of pools) p.flush(); } };
 }

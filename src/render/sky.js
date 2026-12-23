@@ -9,31 +9,34 @@ export function makeNoise(size = 256) {
   for (const [c, a] of o.entries()) { let lo = 9, hi = -9; for (const v of a) { lo = Math.min(lo, v); hi = Math.max(hi, v); } for (let i = 0; i < a.length; i++) d[i * 4 + c] = (a[i] - lo) / (hi - lo) * 255; } for (let i = 0; i < size * size; i++) d[i * 4 + 3] = rnd() * 255;
   const t = new THREE.DataTexture(d, size, size); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; return t;
 }
-// Storm sky drawn on the far plane after all opaque geometry. Clouds lit from below by the port, a hazy skyline, lightning inside the deck.
+// Breaking storm drawn on the far plane after all opaque geometry: torn clouds lit from below by the bright side of the sky, a hazy skyline (city 1),
+// the sun coming up (sun > 0), lightning inside the deck. Colours come from SKIES in looks.js.
 export function createSky(G, U) {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
-  const m = new THREE.ShaderMaterial({ depthWrite: false, uniforms: { uNoise: U.uNoise, uTime: U.uTime, uBolt: U.uBolt }, vertexShader: `varying vec3 vD; void main(){ vec3 v = vec3((position.x + projectionMatrix[2][0]) / projectionMatrix[0][0], (position.y + projectionMatrix[2][1]) / projectionMatrix[1][1], -1.); vD = transpose(mat3(viewMatrix)) * v; gl_Position = vec4(position.xy, 1., 1.); }`,
-    fragmentShader: /* glsl */`uniform sampler2D uNoise; uniform float uTime; varying vec3 vD; ${HAZE}
+  const own = { uDark: { value: new THREE.Vector3() }, uLit: { value: new THREE.Vector3() }, uSky: { value: new THREE.Vector4() }, uSunD: { value: new THREE.Vector3(0, 0, -1) } }; // uSky: city, sun
+  const m = new THREE.ShaderMaterial({ depthWrite: false, uniforms: { uNoise: U.uNoise, uTime: U.uTime, uBolt: U.uBolt, uHz: U.uHz, uHzK: U.uHzK, uRoll: U.uRoll, ...own }, vertexShader: `varying vec3 vD; void main(){ vec3 v = vec3((position.x + projectionMatrix[2][0]) / projectionMatrix[0][0], (position.y + projectionMatrix[2][1]) / projectionMatrix[1][1], -1.); vD = transpose(mat3(viewMatrix)) * v; gl_Position = vec4(position.xy, 1., 1.); }`,
+    fragmentShader: /* glsl */`uniform sampler2D uNoise; uniform float uTime, uRoll; uniform vec3 uDark, uLit, uSunD; uniform vec4 uSky; varying vec3 vD; ${HAZE}
     float h1(float n){ return fract(sin(n * 127.1) * 43758.5453); }
     // skyline layer: returns coverage, writes lit windows
     float city(float az, float el, float n, float top, float seed, inout vec3 lit, vec3 warm){
       float x = az * n, c = floor(x), f = x - c, r = h1(c + seed); float grp = texture2D(uNoise, vec2(az * .23 + seed * .37, .31)).r; float hh = top * (.15 + 1.25 * r * r) * smoothstep(.25, .75, grp) + top * .12; float wd = .30 + .2 * h1(c * 3.1 + seed); float in_ = step(abs(f - .5), wd);
       if (r > .86) { hh += top * .5 * step(abs(f - .5), .03); } float cov = in_ * step(el, hh);
       vec2 w = vec2(f * 9., el * 900. / (1. + n * .01)); float on = step(.90, h1(dot(floor(w), vec2(1., 57.)) + c * 13.)) * step(.3, fract(w.x)) * step(.35, fract(w.y)); lit += cov * on * warm; return cov; }
-    void main(){ vec3 d = normalize(vD); vec3 c = swHaze(d); float up = max(d.y, 0.);
+    void main(){ vec3 d = normalize(vD); float cr = cos(uRoll), sr = sin(uRoll); d.xy = mat2(cr, sr, -sr, cr) * d.xy; vec3 c = swHaze(d); float up = max(d.y, 0.); float toG = .5 + .5 * dot(normalize(d.xz + 1e-4), uHzK.xy);
+      if (uSky.y > 0.) { float sd = max(dot(d, uSunD), 0.); c += uHz[2] * uSky.y * (.35 * pow(sd, 24.) + 1.6 * pow(sd, 220.)) + uSky.y * vec3(34., 21., 8.) * smoothstep(.99972, .99985, sd); }
       if (d.y > -.02) {
-        vec2 p = d.xz / (up + .16); vec2 w = vec2(uTime * .006, uTime * .0025); float a = texture2D(uNoise, p * .055 + w).r, b = texture2D(uNoise, p * .15 + w * 2.1 + a * .12).b, e = texture2D(uNoise, p * .42 + w * 3.).g;
-        float dens = smoothstep(.30, .82, a * .62 + b * .28 + e * .14), belly = smoothstep(.75, .2, b * .6 + a * .4);
-        float fade = smoothstep(.02, .30, up); vec3 glow = vec3(.034,.062,.072) + vec3(.060,.034,.018) * smoothstep(.2, 1., dot(normalize(d.xz + 1e-4), vec2(-.62,-.784))) + vec3(.012,.04,.048) * smoothstep(0., 1., -d.z);
-        vec3 cl = mix(vec3(.0035,.0085,.0125), glow * (.35 + .9 * belly), dens); float bl = pow(max(dot(d, normalize(uBolt.xyz)), 0.), 5.); cl += uBolt.w * (vec3(.5,.62,.85) * (.12 + 2.6 * bl) * (.25 + dens * belly * 1.6));
-        c = mix(c, cl, fade * .85); }
-      float az = atan(d.x, -d.z); if (abs(d.y) < .16) { vec3 lit = vec3(0.); vec3 hz = swHaze(d);
-        float c2 = city(az, d.y, 58., .072, 3., lit, vec3(.10,.12,.11)); c = mix(c, hz * .80, c2 * .55); c += lit * .5; lit = vec3(0.);
-        float c1 = city(az, d.y, 27., .050, 9., lit, vec3(.34,.22,.10)); c = mix(c, hz * .52, c1 * .7); c += lit * .7; }
+        vec2 p = d.xz / (up + .13); vec2 w = vec2(uTime * .006, uTime * .0025); float a = texture2D(uNoise, p * .045 + w).r, b = texture2D(uNoise, p * .13 + w * 2.1 + a * .14).b, e = texture2D(uNoise, p * .40 + w * 3.).g, a2 = texture2D(uNoise, p * .045 + w + uHzK.xy * .045).r;
+        float dens = smoothstep(.30, .62, a * .58 + b * .26 + e * .18), relief = clamp(.46 + (a - a2) * 4.2 + (e - .5) * .6 + (b - .5) * .35, 0., 1.); // relief: side of the cloud that faces the light
+        float g = pow(toG, uHzK.z * .8), low = exp(-up * 3.6); vec3 under = uHz[2] * g * low * .75 + uHz[3] * g * exp(-up * 1.6);
+        vec3 cl = mix(uDark, uLit, relief * (.55 + .45 * (1. - dens))) + under * relief * (.35 + .65 * (1. - dens * .5)); float bl = pow(max(dot(d, normalize(uBolt.xyz)), 0.), 5.); cl += uBolt.w * (vec3(.5,.62,.85) * (.16 + 2.6 * bl) * (.25 + dens * relief * 1.6));
+        float cover = dens * smoothstep(.015, .26, up) * (1. - .55 * g * low); c = mix(c, cl, cover * .92); }
+      if (uSky.x > 0. && abs(d.y) < .16) { float az = atan(d.x, -d.z); vec3 lit = vec3(0.), hz = swHaze(d);
+        float c2 = city(az, d.y, 58., .072, 3., lit, vec3(.30,.34,.30)); c = mix(c, hz * .74, c2 * .62); c += lit * .5; lit = vec3(0.);
+        float c1 = city(az, d.y, 27., .050, 9., lit, vec3(1.0,.62,.28)); c = mix(c, hz * .46, c1 * .78); c += lit * .7; }
       gl_FragColor = vec4(c, 1.); }` });
   const o = new THREE.Mesh(g, m); o.frustumCulled = false; o.renderOrder = 1000; o.name = 'sky'; G.scene.add(o);
   // lightning: a double flash every 14-34 s, thunder arrives with the distance
   let next = 16, t = 9, k = 0, seed = 1; const B = U.uBolt.value, rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const strike = (i = .5 + rnd() * .5) => { const a = rnd() * 6.283; B.x = Math.sin(a) * .8; B.y = .42 + rnd() * .3; B.z = Math.cos(a) * .8; k = i; t = 0; G.events.emit('thunder', { delay: .6 + (1 - i) * 5 + rnd(), intensity: i }); };
-  return { mesh: o, strike, update(dt) { if ((next -= dt) < 0) { next = 14 + rnd() * 20; strike(); } t += dt; B.w = t < .75 ? k * (Math.exp(-t * 22) + (t > .11 ? .8 * Math.exp(-(t - .11) * 9) : 0) + (t > .32 ? .35 * Math.exp(-(t - .32) * 12) : 0)) : 0; } };
+  return { mesh: o, own, strike, update(dt) { if ((next -= dt) < 0) { next = 14 + rnd() * 20; strike(); } t += dt; B.w = t < .75 ? k * (Math.exp(-t * 22) + (t > .11 ? .8 * Math.exp(-(t - .11) * 9) : 0) + (t > .32 ? .35 * Math.exp(-(t - .32) * 12) : 0)) : 0; } };
 }

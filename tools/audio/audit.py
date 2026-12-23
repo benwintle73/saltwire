@@ -18,6 +18,6 @@ for sn, sh in man['sheets'].items():
             pk = np.abs(x).max(); R.append((pk * g, loud(x, .4 if sh['loop'] else .1) + todb(g), attack_ms(x), centroid(x), crest(x)))
             if pk * g > 1.08: bad.append((k, 'peak %.2f' % (pk * g)))  # mp3 overshoot past 1.0 is harmless in the float graph; only level after gain matters
             if abs(x.mean()) > .002: bad.append((k, 'dc %.4f' % x.mean()))
-            if k in ('carbine', 'shotgun', 'enemy_near', 'enemy_far') and attack_ms(x) > 3: bad.append((k, 'attack %.1f ms' % attack_ms(x)))
+            if k in ('carbine', 'shotgun', 'marksman', 'enemy_near', 'enemy_far', 'hv_near') and attack_ms(x) > 3: bad.append((k, 'attack %.1f ms' % attack_ms(x)))
         m = np.mean(R, 0); print(f'{k:15s} {len(L)}  {m[0]:.3f}  {m[1]:6.1f}  {max(r[2] for r in R):8.2f}  {m[3]:7.0f}  {m[4]:5.1f}  {seam}')
 print('PROBLEMS:', bad or 'none')
