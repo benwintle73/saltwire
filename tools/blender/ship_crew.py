@@ -99,4 +99,4 @@ def build(P):
     occ = [b for b in boxes(z=(-166, -136)) if b['kind'] in ('bunk', 'desk', 'locker', 'table', 'counter', 'sofa', 'crate')]
     bakez(M, occ, 24, 1.3, 0., .3); bakez(D, occ, 14, .5); return [M, D]
 if __name__ == '__main__':
-    P = Place(); S = build(P); write_glb(os.path.join(MODELS, 'ship_crew.glb.bin'), S); json.dump(P, open(os.path.join(MODELS, 'ship_crew.json'), 'w'), separators=(',', ':'))
+    P = Place(); S = build(P); write_glb(os.path.join(MODELS, 'ship_crew.glb.bin'), S); places('crew', P)

@@ -92,6 +92,7 @@ export async function createLightSet(G, U, grids) {
       if (l.type === 'beacon') { const w = t * 3.6 + i; tab[row(1, i)] = Math.cos(w) * .985; tab[row(1, i) + 1] = -.17; tab[row(1, i) + 2] = Math.sin(w) * .985; }
       if (l.power) k *= st.power ? Math.max(l.dim, strike(pt - l.delay, i)) : l.dim;
       if (l.emerg) k *= red; else if (l.eng) { const r = Math.max(0, red * .42 * (l.type === 'fire' ? .3 : 1)), s = run + r || 1; k *= run + r; c[0] = (l.color[0] * run + r) / s; c[1] = (l.color[1] * run + .05 * r) / s; c[2] = (l.color[2] * run + .03 * r) / s; }
+      if (l.zone === 'bridge' && l.type !== 'sun') k *= 1 - .95 * ss(.3, .95, st.dawn); // cold tubes and screens give way to the sun, or the ceiling stays navy
       if (l.type === 'sun') { k *= sun; const w = ss(.3, 1, st.dawn); c[0] = 1; c[1] = .34 + .26 * w; c[2] = .12 + .18 * w; }
       if (!l.ready) k = 0; l.k = k; const I = l.I * k; tab[a] = c[0] * I; tab[a + 1] = c[1] * I; tab[a + 2] = c[2] * I;
     }

@@ -59,10 +59,10 @@ export async function createWeapons(G) {
   // ---- ownership. The rifle exists from the start on level 2 (so it is compiled at warm-up) but nothing can select it until it is given
   const has = id => slots.some(s => s.own && s.def.id === id), next = d => { let n = st.slot; do n = (n + d + slots.length) % slots.length; while (!slots[n].own); return n; };
   const fill = s => { s.mag = s.def.magSize; s.reserve = s.def.reserveMax; s.open = false; s.needPump = false; };
-  function give(id) { const n = slots.findIndex(s => s.def.id === id); if (n < 0) return false; const s = slots[n], first = !s.own; if (n !== st.slot || !st.reload) fill(s); if (!first) return true; s.own = true; E.emit('weapon:own', { id, own: true }); if (n !== st.slot) { st.swap = null; swapTo(n); if (st.swap) st.swap.show = true; } return true; }
+  function give(id, quiet = false) { const n = slots.findIndex(s => s.def.id === id); if (n < 0) return false; const s = slots[n], first = !s.own; if (n !== st.slot || !st.reload) fill(s); if (!first) return true; s.own = true; E.emit('weapon:own', { id, own: true }); if (n !== st.slot) { st.swap = null; swapTo(n); if (st.swap) st.swap.show = !quiet; } return true; }
   function drop(id) { const n = slots.findIndex(s => s.def.id === id); if (n < 2 || !slots[n].own) return; slots[n].own = false; fill(slots[n]); if (st.swap?.to === n) st.swap = null; if (st.slot === n) { cancelReload(); st.slot = 0; st.equipT = 0; view.select(0); view.lock = slots[0].open ? 1 : 0; emit('weapon:switch'); } E.emit('weapon:own', { id, own: false }); }
   // a new run starts without it; jumping into a later stage (tests) hands it over
-  if (third) E.on('mission:stage', e => { if (e.stage === 0 || (G.mission?.jump && e.stage === 1)) drop('marksman'); else if (G.mission?.jump) give('marksman'); });
+  if (third) E.on('mission:stage', e => { if (e.stage === 0 || (G.mission?.jump && e.stage === 1)) drop('marksman'); else if (G.mission?.jump) give('marksman', true); }); // no proud raise at a checkpoint, only when it is picked up
   function swapTo(n) { if (st.swap || n === st.slot || !slots[n]?.own || !P.alive) return; cancelReload(); st.pumpT = -1; view.pump = 0; st.swap = { to: n, t: 0 }; st.buffer = 0; }
 
   function update(dt) {
@@ -99,7 +99,7 @@ export async function createWeapons(G) {
     S.ads = P.ads; S.reload = st.reload; S.busy = !!st.swap; S.trigger = trig && ready; S.mag = s.mag; S.reserve = s.reserve; S.pumpT = st.pumpT; view.update(dt, S); fx.update(dt);
   }
   const info = { name: '', mag: 0, reserve: 0, magSize: 0, spread: 0, reloading: false, id: '' };
-  function refill() { slots.forEach(fill); cancelReload(); st.pumpT = -1; st.swap = null; st.equipT = 0; st.bloom = st.shotN = 0; view.lock = 0; view.pump = 0; for (const q of ['sway', 'rp', 'rr', 'bump', 'move', 'heave']) view[q].zero(); }
+  function refill() { slots.forEach(fill); cancelReload(); st.pumpT = -1; st.swap = null; st.equipT = 0; st.bloom = st.shotN = 0; view.lock = 0; view.pump = 0; view.showT = 9; for (const q of ['sway', 'rp', 'rr', 'bump', 'move', 'heave']) view[q].zero(); }
   view.equip = 1; view.update(1 / 60, { ...S, mag: 30, reserve: 180 });
   return { update, refill, give, has, drop, state: st, slots, view, fx, rig: view.root, hud() { const s = cur(); info.name = s.def.name; info.mag = s.mag; info.reserve = s.reserve; info.magSize = s.def.magSize; info.spread = spread(); info.reloading = !!st.reload; info.id = s.def.id; return info; } };
 }

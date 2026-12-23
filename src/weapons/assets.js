@@ -5,9 +5,22 @@ const tex = async (G, f, srgb) => { const t = await new THREE.TextureLoader().lo
 
 // The GLB is stored gzipped (5.7 -> 1.7 MB); some hosts already unpack it on the way, so look at the first bytes.
 async function model(G, name = 'weapons') {
-  const r = await fetch(G.assetBase + `models/${name}_glb.bin`); if (!r.ok) throw new Error(name + '_glb.bin ' + r.status); let b = await r.arrayBuffer(); const h = new Uint8Array(b, 0, 2);
+  const file = G.mobile ? `mobile/models/${name}_pack.bin` : `models/${name}_glb.bin`, r = await fetch(G.assetBase + file); if (!r.ok) throw new Error(file + ' ' + r.status); let b = await r.arrayBuffer(); const h = new Uint8Array(b, 0, 2);
   if (h[0] === 0x1f && h[1] === 0x8b) b = await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
-  return new GLTFLoader().parseAsync(b, '');
+  return new GLTFLoader().parseAsync(G.mobile ? unpack(b) : b, '');
+}
+// Phone meshes (tools/blender/weapons_mobile.py): byte planes of zigzag differences, one stream per accessor, back into a plain GLB.
+function unpack(b) {
+  const u = new Uint8Array(b), hl = new DataView(b).getUint32(0, true), { gltf, bytes, streams } = JSON.parse(new TextDecoder().decode(u.subarray(4, 4 + hl))); let p = 4 + hl;
+  let j = new TextEncoder().encode(JSON.stringify(gltf)); const jl = (j.length + 3) & ~3, bl = (bytes + 3) & ~3, out = new ArrayBuffer(28 + jl + bl), d = new DataView(out), o8 = new Uint8Array(out), base = 28 + jl;
+  [0x46546C67, 2, out.byteLength, jl, 0x4E4F534A].forEach((v, i) => d.setUint32(i * 4, v, true)); o8.fill(32, 20, 20 + jl); o8.set(j, 20); d.setUint32(20 + jl, bl, true); d.setUint32(24 + jl, 0x004E4942, true);
+  for (const [o, n, c, w, st] of streams) {
+    if (w < 0) { o8.set(u.subarray(p, p + n * c * 4), base + o); p += n * c * 4; continue; }
+    const t = n * c, size = st === -5121 ? 1 : st === -5123 ? 2 : 4;
+    for (let k = 0, q = p; k < c; k++) for (let i = 0, x = 0; i < n; i++, q++) { let z = u[q]; if (w > 1) z |= u[q + t] << 8; if (w > 2) z |= u[q + 2 * t] << 16; x += z & 1 ? -(z + 1) / 2 : z / 2; const a = base + o + (i * c + k) * size; st > 0 ? d.setFloat32(a, x * st, true) : size === 1 ? o8[a] = x : size === 2 ? d.setUint16(a, x, true) : d.setUint32(a, x, true); }
+    p += t * w;
+  }
+  return out;
 }
 
 // Rain beads: a tiling film of droplets (normal + coverage), laid on as clearcoat so the metal underneath keeps its own roughness.

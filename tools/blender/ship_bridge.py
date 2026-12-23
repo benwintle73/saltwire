@@ -70,4 +70,4 @@ def build(P):
     occ = [b for b in boxes(z=(-186, -166)) if b['kind'] in ('helm', 'navdesk', 'charttable', 'rackIT', 'captchair')]
     bakez(M, occ, 20, 1.3); M_ = B.bake(8, 3.0, None); G.bake(2, .1, None); return [M, B, G]
 if __name__ == '__main__':
-    P = Place(); S = build(P); write_glb(os.path.join(MODELS, 'ship_bridge.glb.bin'), S); json.dump(P, open(os.path.join(MODELS, 'ship_bridge.json'), 'w'), separators=(',', ':'))
+    P = Place(); S = build(P); write_glb(os.path.join(MODELS, 'ship_bridge.glb.bin'), S); places('bridge', P)

@@ -20,7 +20,7 @@ export class Pad {
     const out = () => { if (this.on && G.input.locked && !document.pointerLockElement) this.pause(); }; addEventListener('blur', () => G.mobile || out()); document.addEventListener('visibilitychange', () => document.hidden && out());
     G.events.on('weapon:fire', () => { const big = /DOCK|LONG/i.test(G.weapons.hud().name); big ? this.rumble(170, 1, .8) : this.rumble(45, .35, .55); });
     G.events.on('player:damage', e => this.rumble(140, clamp((e.amount || 10) / 26, .35, 1), .3)); G.events.on('player:land', () => this.rumble(60, .25, 0)); G.events.on('player:death', () => { this.rumble(500, 1, .6); this.sprint = false; });
-    G.events.on('mission:complete', () => { this.free(); if (this.on) { G.input.locked = false; setTimeout(() => this.focus(document.querySelector('#again')), 60); } });
+    G.events.on('mission:complete', () => { this.free(); if (this.on) { G.input.locked = false; setTimeout(() => this.focus(document.querySelector('#next:not([hidden])') || document.querySelector('#again')), 60); } });
   }
   pad() { let best = null; for (const p of navigator.getGamepads?.() || []) if (p?.connected && p.buttons.length > 9 && (!best || p.timestamp > best.timestamp)) best = p; return best; }
   rumble(duration, strongMagnitude, weakMagnitude) { if (!this.on || !this.G.settings.rumble) return; try { this.pad()?.vibrationActuator?.playEffect?.('dual-rumble', { duration, strongMagnitude, weakMagnitude, startDelay: 0 })?.catch?.(() => { }); } catch { } }
@@ -53,7 +53,7 @@ export class Pad {
   focus(e) { document.querySelectorAll('.pf').forEach(x => x.classList.remove('pf')); if (!e) return; e.classList.add('pf'); e.focus({ preventScroll: true }); e.scrollIntoView({ block: 'nearest' }); this.cur = e; }
   menu(dt, hit, dn, lx, ly) {
     const G = this.G, all = [...document.querySelectorAll('main button,section button,section input,section select')].filter(e => e.offsetParent !== null || e.getClientRects().length); if (!G.ready || !all.length) return;
-    if (!all.includes(this.cur) || !this.cur.classList.contains('pf')) this.focus(all[0]);
+    if (!all.includes(this.cur) || !this.cur.classList.contains('pf')) { this.focus(all.find(e => e.id === 'start') || all[0]); this.nav = .5; return; } // the press that woke the pad only shows where you are
     const c = this.cur, y = dn[13] || ly > .6 ? 1 : dn[12] || ly < -.6 ? -1 : 0, x = dn[15] || lx > .6 ? 1 : dn[14] || lx < -.6 ? -1 : 0;
     if (!x && !y) this.nav = 0; else if ((this.nav -= dt) <= 0) {
       this.nav = this.rep ? .09 : .32; this.rep = true;

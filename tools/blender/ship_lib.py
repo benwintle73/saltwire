@@ -66,3 +66,7 @@ def bakez(M, occ=(), rays=24, dist=1.6, ground=0., floor=.3):  # bake with extra
     M.bake(rays, dist, ground, floor); M.parts.pop('occ', None); M.ao.pop('occ', None); return M
 class Place(dict):  # prop placements read by level.js: zone -> [name, x, y, z, yaw, sx, sy, sz]
     def __call__(s, zone, name, x, y, z, yaw=0, sx=1, sy=1, sz=1): s.setdefault(zone, []).append([name] + [round(float(v), 3) for v in (x, y, z, yaw, sx, sy, sz)])
+def places(zone, P):  # both model sets share one placement list; the phone run only checks that it still agrees
+    f, t = os.path.join(MODELS, f'ship_{zone}.json'), json.dumps(P, separators=(',', ':'))
+    if LO: print('placements', 'same' if open(f).read() == t else 'DIFFER')
+    else: open(f, 'w').write(t)

@@ -123,4 +123,4 @@ def build(P, D):
     for x, z, r in ((-4.6, -83, 1.4), (6.6, -100.6, 1.9), (-7.2, -90.4, 1.6), (3.2, -111, 1.5), (-10.4, -101.6, 1.4), (4.4, -90, 1.2)): G(x, z, r, r, 'oil', z)
     eb = [b for b in boxes(z=(-119, -76)) if b['kind'] in ('genset', 'pumpset', 'mainEngine', 'console', 'drums', 'crate', 'locker')]; bakez(M, eb, 18, 1.5); bakez(T, [b for b in eb if b['kind'] == 'mainEngine'], 14, 1.4); bakez(E, [], 20, 1.2, 0., .34); return [M, T, E, crank(), conrod(), rocker(), pushrod(), flywheel(), fan(), needle(), vlamp('m_lampG', 'green'), vlamp('m_lampR', 'red')]
 if __name__ == '__main__':
-    P, D = Place(), dict(needles=[], rock=[], fans=[]); S = build(P, D); P.update(D); write_glb(os.path.join(MODELS, 'ship_engine.glb.bin'), S); json.dump(P, open(os.path.join(MODELS, 'ship_engine.json'), 'w'), separators=(',', ':'))
+    P, D = Place(), dict(needles=[], rock=[], fans=[]); S = build(P, D); P.update(D); write_glb(os.path.join(MODELS, 'ship_engine.glb.bin'), S); places('engine', P)

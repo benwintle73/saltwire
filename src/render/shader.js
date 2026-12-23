@@ -88,7 +88,7 @@ vec2 swRipple(vec2 p, float t){
   for (int k = 0; k < 2; k++) { vec2 q = p + float(k) * vec2(3.37, 7.91), c = floor(q), f = fract(q); float h = swHash(c + float(k) * 19.), T = t * (1.1 + h * .5) + h * 13., ph = fract(T); vec2 o = .3 + .4 * vec2(swHash(c + floor(T) * 1.7), swHash(c.yx + floor(T) * 2.3)) - f; float d = length(o) + 1e-4, w = (d - ph * .3) * 62.; r += o / d * sin(clamp(w, -9.42, 9.42)) * smoothstep(1., .0, ph) * step(d, .3); p *= 1.63; }
   return r;
 }
-float swFogAmt(vec3 a, vec3 b){ vec3 v = b - a; float d = length(v), k = swFog.z, dy = v.y; float ea = exp(-k * max(a.y, -2.)), eb = exp(-k * max(b.y, -2.)); float g = abs(dy) > .05 ? (ea - eb) / (k * dy) : ea; return (1. - exp(-(swFog.x * d + swFog.y * d * abs(g)))) * swFog.w; }
+float swFogAmt(vec3 a, vec3 b){ vec3 v = b - a; float d = length(v), k = swFog.z, dy = v.y; float ea = exp(-k * max(a.y, -2.)), eb = exp(-k * max(b.y, -2.)); float g = abs(dy) > .05 ? (ea - eb) / (k * dy) : ea; return (1. - exp(-(swFog.x * d + swFog.y * d * abs(g)))); }
 vec3 swF(vec3 f0, float vh){ return f0 + (1. - f0) * pow(1. - vh, 5.); }
 `;
 // wetness: runs after normal maps, before the BRDF setup
@@ -161,7 +161,7 @@ if (uBolt.w > .001) { SW_ADD(normalize(uBolt.xyz), vec3(.75,.88,1.1) * uBolt.w *
 `;
 const INDIRECT = ({ GRID }) => /* glsl */`
 {
-  float lift = .55 + .45 * swGN.y; vec3 nn = swWN; vec3 E = swA.rgb * max(vec3(.12), vec3(1. + dot(swL1.xyz, nn))) + swL1.w * swSw.rgb; vec3 S = swSky.rgb * swA.w * (.62 + .38 * nn.y) + uBolt.w * vec3(.5,.6,.75) * swA.w;
+  float lift = .55 + .45 * swGN.y; vec3 nn = swWN; vec3 E = swA.rgb * swFog.w * max(vec3(.12), vec3(1. + dot(swL1.xyz, nn))) + swL1.w * swSw.rgb; vec3 S = swSky.rgb * swA.w * (.62 + .38 * nn.y) + uBolt.w * vec3(.5,.6,.75) * swA.w;
   irradiance += (E * .92 + S + swAmb.rgb * (.7 + .3 * nn.y)) * swAO;
   vec3 R = reflect(-swV, swWN); float ek = uEnvK * (1. + .15 * uVM);
   // the captured surroundings are stored at unit brightness: what lights this spot decides how bright they are here

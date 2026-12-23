@@ -18,7 +18,7 @@ export const DEFS = [
   { // found in the hold of level 2. A torso takes one round up close and two at range, a head always one
     id: 'marksman', key: 'ls', name: 'LONGSHORE 9', magSize: 9, reserveMax: 36, auto: false, period: .46, damage: 106, headMult: 2.4, limbMult: .7, falloff: [16, 40, .76], force: 2.2, pellets: 1, range: 220,
     spread: { hip: .016, ads: .00012, bloomHip: .016, bloomAds: .0012, maxHip: .045, maxAds: .004, move: .020, air: .04, recover: 5 }, climb: [[2.15 * D, .16 * D], [2.15 * D, -.22 * D], [2.0 * D, .24 * D]],
-    adsTime: .30, adsFov: .59, eye: .170, viewFov: 29, hip: { p: [.114, -.130, -.285], r: [.014, .050, -.012] },
+    adsTime: .30, adsFov: .59, eye: .170, viewFov: 29, hip: { p: [.150, -.175, -.250], r: [.014, .050, -.012] },
     kick: { pos: [.16, .42, 3.5], rot: [4.6, 1.0, 2.6], ads: .30, punch: [.62, .22, .5], heave: [.10, .30, 1.05] }, flash: { color: '#ffc07a', intensity: 22, dur: .075 }, bolt: .36,
   },
 ];
@@ -61,7 +61,7 @@ export const KIT = {
   marksman: { reload: HEAVY, rack: RACK.map(t => t * 1.22), travel: { bolt: .062, handle: .068, hand: .068 }, away: [.268, .61], palm: [-.005, -.210, -.056], slide: { len: .054, back: .04, hold: .075, home: .31, shut: .36 } },
 };
 // first time in the hands: raised, turned to the light, then settled. Any trigger, aim or reload cuts it short
-export const SHOW = { dur: 1.5, gun: [[0, ...HOME], [.30, -.052, .056, .010, .20, .50, .34, 'o'], [.62, -.060, .062, .006, .15, .62, .42], [.95, -.030, .050, -.012, .24, .10, -.42], [1.12, -.026, .046, -.014, .23, .06, -.45], [1.5, ...HOME]] };
+export const SHOW = { dur: .85, gun: [[0, ...HOME], [.17, -.052, .056, .010, .20, .50, .34, 'o'], [.36, -.060, .062, .006, .15, .62, .42], [.54, -.030, .050, -.012, .24, .10, -.42], [.62, -.026, .046, -.014, .23, .06, -.45], [.85, ...HOME]] };
 // ---- shotgun: intro, repeated shell, outro (plus a pump when the chamber was empty)
 export const SHELLS = {
   intro: .34, each: .50, push: .36, outro: .36,

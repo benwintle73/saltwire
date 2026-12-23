@@ -98,4 +98,4 @@ def build(P):
     occ = [b for b in boxes(z=(-77, -19)) if b['y'] < 12.5 and not b['kind'].startswith(('hold', 'bulk', 'lift'))] + [dict(x=0, y=13.4, z=-48, hx=14, hy=.2, hz=28), dict(x=0, y=1.6, z=-22.2, hx=1.8, hy=1.5, hz=1.9)]
     bakez(M, occ, 20, 1.6); bakez(T, occ, 16, 1.6); return [M, T, waterdoor(), doorwheel()]
 if __name__ == '__main__':
-    P = Place(); S = build(P); write_glb(os.path.join(MODELS, 'ship_hold.glb.bin'), S); json.dump(P, open(os.path.join(MODELS, 'ship_hold.json'), 'w'), separators=(',', ':'))
+    P = Place(); S = build(P); write_glb(os.path.join(MODELS, 'ship_hold.glb.bin'), S); places('hold', P)

@@ -17,17 +17,27 @@ All of it lives in `src/render/`. Entry point: `createLighting(G)` in `lighting.
 
 ## Lights
 
-There are no three.js lights. `shader.js` hooks every MeshStandard and MeshPhysical material and adds one light loop. This keeps the light count constant, so nothing recompiles at runtime.
+There are no three.js lights. `shader.js` hooks every MeshStandard and MeshPhysical material and adds one light loop. The light count is constant and every look is a uniform, so nothing recompiles at runtime. The hook is safe to reach twice (levels may chain hooks), and a pixel that comes out NaN is replaced, because one would spread through bloom and reflections.
 
-- Anchors come from `layout.lights`. Strength, cone and range per type or id are in `lightdefs.js`. Limit 25, and all 25 are in use. `vol` scales only a lamp's glow in the fog: use it when haze hides targets, so the light on the ground stays.
-- 13 static shadow maps are drawn once at load. The first 13 lights that ask for one get it; all 13 are in use, so further lamps are unshadowed (`sh: 0`).
-- The world is split into 2 m cells. Each cell lists up to 8 lights that can reach it, with visibility baked in. Mean is under 3.
-- 4 pooled flash lights serve `lighting.flash()`.
-- Bounce light is baked offline into `assets/textures/render_gi.bin`.
+- Anchors come from `layout.lights`; strength, cone and range per type or id are in `lightdefs.js`. All lights sit in one small float texture (`uTab`), not in uniform arrays. Limit 96. Level 1 uses 37, level 2 uses 65.
+- Extra fields: `power` (level 1 floodlight, off until `setPower`), `eng` / `emerg` (engine lamp / only when the engines stop), `axis` and `len` (tubes), types `glow` (screens, no lamp body) and `sun`.
+- Shadow atlas: 4096 on PC, 2048 on phones, 8 x 8 cells. A full tile is 2 x 2 cells, a quarter tile one. About 12 full and 7 quarter tiles per group, plus 3 tiles for moving bodies.
+- The world is split into 2 m cells of up to 8 lights each, with visibility baked in (most 11 before the cut, mean 3).
+- Light grid, bounce volume and rain-height map follow `layout.bounds`.
+- `KEY` in `lightdefs.js` is the bright side of the sky: a soft amber (level 1) or pale (deck) directional light, scaled by how much of that part of the sky each probe sees.
 
-**After changing `layout.boxes`, `layout.lights` or the tables in `lightdefs.js`, run `node tools/dev/render/bake_gi.mjs`** (about 30 s). If you forget, the game still runs, logs "GI bake is stale" and falls back to flat ambient.
+**After changing `layout.boxes`, `layout.lights`, `layout.doors` or the tables in `lightdefs.js`, run `node tools/dev/render/bake_gi.mjs 1` or `2`** (30 to 60 s; no number does both). If you forget, the game still runs, logs "GI bake is stale" and falls back to flat ambient. Values in `looks.js` need no bake.
 
-Characters (anything not built by the level) get a cool rim light, a darker body and less haze as distance grows from 8 to 26 m. Without it they vanished against the ship at 30 m.
+## Places
+
+`looks.js` holds sky light, room light, haze, exposure and viewmodel fill for each place; start there to make a place brighter. `zones.js` picks the place from the camera, blends looks, and hides `zone_<id>` groups that cannot be seen.
+
+- Zones joined by a doorway form a group: hold + engine (split z -76), crew + bridge (split z -166). Each pixel picks its own side of the split, so stepping through changes only exposure, slowly.
+- Changing group happens in a lift. After `lift:move` shadow tiles are redrawn two per frame (one on phones) and looks blend over 2.4 s. A jump without `lift:move` redraws everything in one heavy frame.
+- `setPower(on, instant)`: floodlights strike one after another. `setEngines(on, instant)`: amber dies, red comes on after about 3 s. `setDawn(0..1)`: bridge and sky from cold to gold.
+- Reflections: one capture per place at load, blended into a single texture. Capture points must not be round numbers: a floor vertex exactly beside the camera gave NaN and turned the crew deck white.
+
+Characters (anything not built by the level) get a rim and less haze as distance grows from 8 to 24 m. Outdoors the body is also darkened against the bright sky; indoors it is not, and the rim takes the colour of the haze. `read.mjs` measures it: contrast at 23 to 30 m is 0.06 to 0.28 with a clear line of sight. Under 0.03 is hard to see.
 
 Bodies between a lamp and wet ground also darken the glow around them, so their long shadows stay visible. `canyonWork` (the work lamp in the west lane) is there mainly to cast them.
 
@@ -66,18 +76,28 @@ Lamps with a housing built by the level: `gateE`, `hullW`, `hullE`. `canyonWork`
 
 Worst case, independent of machine, from `tools/dev/render/budget.mjs`:
 
-| View at high | Draw calls | Triangles | of which mirror |
-|---|---|---|---|
-| Canyon | 298 | 0.86 M | 0.17 M |
-| Plaza | 287 | 0.75 M | 0.14 M |
-| East lane | 316 | 0.92 M | 0.20 M |
-| Quay | 189 | 0.56 M | 0.10 M |
-| Ship side | 146 | 0.44 M | 0.04 M |
-| Canyon, 7 enemies, firing | 329 | 1.11 M | 0.20 M |
-| East lane, 7 enemies, firing | 333 | 1.12 M | 0.20 M |
-| Plaza, 7 enemies, firing | 310 | 1.03 M | 0.17 M |
+| Place | high: draws | high: triangles | low, phone: draws | low, phone: triangles |
+|---|---|---|---|---|
+| Gate | 333 | 0.87 M | 212 | 0.42 M |
+| West lane | 331 | 0.94 M | 211 | 0.47 M |
+| East lane | 328 | 0.91 M | 210 | 0.48 M |
+| Rail yard | **379** | 1.01 M | 258 | 0.45 M |
+| Plaza | 295 | 0.79 M | 195 | 0.40 M |
+| Quay | 205 | 0.53 M | 149 | 0.32 M |
+| West lane, 7 enemies, firing | **363** | 1.16 M | 228 | **0.52 M** |
+| Ship: deck | 153 | 0.54 M | 100 | 0.39 M |
+| Ship: hold | 151 | 0.47 M | 92 | 0.30 M |
+| Ship: engine room | 262 | 1.05 M | 161 | **0.55 M** |
+| Ship: engine room, looking back | 270 | 0.80 M | 192 | **0.65 M** |
+| Ship: crew deck | 163 | 0.65 M | 103 | 0.41 M |
+| Ship: bridge | 180 | 0.56 M | 128 | 0.35 M |
+| Ship: engine room, 7 enemies, firing | 204 | 0.75 M | 143 | **0.59 M** |
 
-Budget is 350 draws and 1.2 M triangles, so the worst case has little room left. Each enemy is up to 39 k triangles. The viewmodel is 0.09 M. Shader programs before and after play: 61 and 61, so nothing compiled after warm-up.
+Budget: 350 draws and 1.2 M triangles at high, 0.45 M triangles at low on a phone. Bold is over budget. Level 1 at high was measured before the last phone-only cuts of the yard.
+
+Programs before and after play: level 1 69 and 69, level 2 78 and 78, with every switch thrown, so nothing compiled after warm-up. Most textures in one program: 16 (the ground), which is exactly what phones guarantee. **Ground materials have no room for another texture.**
+
+Average brightness of six fixed level 1 views, HUD included: display 0.276 before, 0.419 now; linear light 0.091 before, 0.184 now (2.0 times).
 
 Worst-case texture reads per lit pixel at high: 6 lights x 4 shadow taps = 24, plus about 12 for material, bounce light, light grid, rain map and environment; ground adds 5 for puddles and mirror. The typical pixel sees 2 to 3 lights, so about half of that. Fog: 13 steps x (1 noise, 1 grid, up to 4 shadow) at 1/16 of the pixels. AO: 13 depth reads at 1/4 of the pixels, plus blurs. Post: roughly 25 reads per full-resolution pixel in total.
 
@@ -98,9 +118,10 @@ Estimated GPU time at 1080p on a GTX 1660 / RTX 3050 class card, deliberately pe
 
 ## Tools
 
-- `node tools/shot.mjs tools/dev/render/tour.mjs` screenshots from fixed spots. `ONLY=canyon,quay`, `FIRE=1`, `PRE=name_`.
-- `tools/dev/render/read.mjs` enemies at 26 to 30 m in every zone, and close character shadows.
-- `tools/dev/render/misc.mjs` each tier (`TIERS=low,medium`), lightning.
-- `tools/dev/render/shadow.mjs` the same frame with and without character shadows.
-- `tools/dev/render/budget.mjs` draws and triangles per pass, and a check that nothing compiles after warm-up.
-- `tools/dev/render/dbg.mjs` intermediate buffers (`BUF=refl|soft|vol|ao`).
+Run with `node tools/shot.mjs <file> [--level 2] [--q low]`; `TOUCH=1` for phone mode, `ONLY=a,b`, `PRE=name_`.
+
+- `tools/dev/render/look.mjs` fixed views of both levels and their brightness. `HUD=1`, `NOGUN=1`, `DAWN=1`, `RED=1`.
+- `tools/dev/render/read.mjs` enemies at 23 to 30 m: line of sight and contrast.
+- `tools/dev/render/budget.mjs` cost of every place, textures per program, compile check. Ends in PASS or FAIL.
+- `tools/dev/render/bake_gi.mjs` runs in plain node, see Lights.
+- `tour`, `quick`, `misc`, `shadow` and `dbg` were written for the first version of level 1 and have not been updated to its new stages.

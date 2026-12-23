@@ -149,4 +149,4 @@ def build(P):
     for x, z, s in ((-3, 55.5, 1.6), (9.6, 35.4, 1.3), (-7, 16.6, 1.9), (2.4, 1.2, 1.2), (6.4, 21, 1.5), (-12, 28, 1.7)): G(x, z, s, s, 'oil', x)
     occ = [b for b in boxes(z=(-9, 63)) if b['y'] < 13 and not b['kind'].startswith(('super', 'bulw', 'lashP', 'craneB', 'lift'))]; bakez(M, occ, 20, 1.3); bakez(D, [], 20, 1.3); return [M, D, cab(), leaf()], [round(float(v), 2) for v in tip]
 if __name__ == '__main__':
-    P = Place(); S, tip = build(P); P['craneTip'] = tip; write_glb(os.path.join(MODELS, 'ship_deck.glb.bin'), S); json.dump(P, open(os.path.join(MODELS, 'ship_deck.json'), 'w'), separators=(',', ':'))
+    P = Place(); S, tip = build(P); P['craneTip'] = tip; write_glb(os.path.join(MODELS, 'ship_deck.glb.bin'), S); places('deck', P)
