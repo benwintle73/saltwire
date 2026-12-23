@@ -1,4 +1,4 @@
-// Scripted player: finishes the mission through the real input path. node tools/shot.mjs tools/playthrough.mjs --q low
+// Scripted player: finishes the mission through the real input path. node tools/shot.mjs tools/playthrough.mjs --q low [--level 2]. SKILL=.2..1, FROM=stage
 export default async ({ ev, shot }) => {
   await ev(() => {
     const G = __G, P = G.player, I = G.input, B = G.layout.bounds, S = .5, nx = Math.ceil((B.x1 - B.x0) / S), nz = Math.ceil((B.z1 - B.z0) / S), free = new Uint8Array(nx * nz);
@@ -16,9 +16,9 @@ export default async ({ ev, shot }) => {
           if (tgt) { err.x = err.x * .97 + (Math.random() - .5) * .006 * (1 / skill - 1); err.y = err.y * .97 + (Math.random() - .5) * .004 * (1 / skill - 1); ty = Math.atan2(-(tgt.pos.x - P.eyePos.x), -(tgt.pos.z - P.eyePos.z)) + err.x + Math.sin(G.time.t * 3) * .006; tp = Math.atan2(tgt.pos.y + 1.2 - P.eyePos.y, bd) + err.y - P.recoil.x * .8; if (bd > 7) I.keys.add('Mouse2'); }
           if ((sT -= dt) < 0) { strafe = -strafe; sT = .7 + Math.random(); } const m = G.mission; const hurtNow = P.health < (hiding ? 95 : 50); hiding = hurtNow && G.enemies.list.some(e => e.alive);
           if (hiding && (hT -= dt) < 0) { hT = 1; let bs = 1e9; hide = null; for (const c of G.layout.covers) { const d = Math.hypot(c.x - P.pos.x, c.z - P.pos.z); if (d > 12 || d > bs) continue; v.set(c.x, .95, c.z); if (G.enemies.list.every(e => !e.alive || !G.physics.clear(v, new G.THREE.Vector3(e.pos.x, 1.5, e.pos.z)))) { bs = d; hide = c; } } pt = 0; }
-          const goal = hiding && hide ? [hide.x, 0, hide.z] : m.stage === 3 ? [-2.7, 0, -8.9] : m.target?.p; if (hiding && hide && Math.hypot(hide.x - P.pos.x, hide.z - P.pos.z) < 1) I.keys.add('ControlLeft');
+          const goal = hiding && hide ? [hide.x, 0, hide.z] : m.ride || m.arrive ? null : G.layout.id === 1 && m.holding ? [-2.7, 0, -8.9] : G.layout.id === 2 && m.stage === 1 && !m.flags.gun && P.pos.z > -40 && G.weapons.give ? G.layout.objectives.armoury.p : m.target?.p; if (hiding && hide && Math.hypot(hide.x - P.pos.x, hide.z - P.pos.z) < 1) I.keys.add('ControlLeft');
           if ((pt -= dt) < 0 && goal) { pt = .8; pth = path(P.pos.x, P.pos.z, goal[0], goal[2]); } while (pth.length && Math.hypot(pth[0][0] - P.pos.x, pth[0][1] - P.pos.z) < .55) pth.shift();
-          const hurt = hiding; if (pth.length && !(tgt && m.stage !== 3 && bd < 25 && !hurt && react < 0 && Math.random() < .5)) { const w = pth[Math.min(1, pth.length - 1)]; mx = w[0] - P.pos.x; mz = w[1] - P.pos.z; if (!tgt) { ty = Math.atan2(-mx, -mz); if (skill > .6 && Math.hypot(mx, mz) > .3 && pth.length > 8) I.keys.add('ShiftLeft'); } }
+          const hurt = hiding; if (pth.length && !(tgt && !m.holding && bd < 25 && !hurt && react < 0 && Math.random() < .5)) { const w = pth[Math.min(1, pth.length - 1)]; mx = w[0] - P.pos.x; mz = w[1] - P.pos.z; if (!tgt) { ty = Math.atan2(-mx, -mz); if (skill > .6 && Math.hypot(mx, mz) > .3 && pth.length > 8) I.keys.add('ShiftLeft'); } }
           let d = ty - P.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); const k = Math.min(1, dt * 11 * skill), sens = .0021 * G.settings.sens * (1 - P.ads * (1 - .62 * P.adsFov)); I.look(-d * k / sens, -(tp - P.pitch) * k / sens);
           if (tgt && react < 0 && Math.abs(d) < .05 && (H.id !== 'shotgun' || Math.floor(G.time.t * 8) % 2)) { I.keys.add('Mouse0'); if (!P._bf) I.pressed.add('Mouse0'); P._bf = 1; } else P._bf = 0; if (H.mag === 0 || (!tgt && H.mag < H.magSize * .5)) I.pressed.add('KeyR');
           if (H.mag === 0 && H.reserve === 0 && !P._sw) { I.pressed.add('KeyQ'); P._sw = 1; } if (!tgt && Math.random() < .002) { I.pressed.add('KeyQ'); }
@@ -28,8 +28,8 @@ export default async ({ ev, shot }) => {
         G.test.step(dt); log.maxAlive = Math.max(log.maxAlive, G.enemies.list.filter(e => e.alive).length); if (!isFinite(P.pos.x + P.pitch + P.yaw)) log.nan++;
       }
       return { t: +G.mission.time.toFixed(1), stage: G.mission.stage, hp: Math.round(P.health), pos: P.pos.toArray().map(x => +x.toFixed(1)), alive: G.enemies.list.filter(e => e.alive).length, done: G.mission.done };
-    }; G.test.start(0);
-  });
-  let last = -1; const skill = +(process.env.SKILL || 1); for (let i = 0; i < 80; i++) { const r = await ev(k => __bot(10, k), skill); console.log(JSON.stringify(r)); if (r.stage !== last) { last = r.stage; if (process.env.SHOTS) await shot('play_s' + r.stage); } if (r.done) break; }
+    }; });
+  await ev(n => __G.test.start(n), +(process.env.FROM || 0));
+  let last = -1; const skill = +(process.env.SKILL || 1); for (let i = 0; i < 100; i++) { const r = await ev(k => __bot(10, k), skill); console.log(JSON.stringify(r)); if (r.stage !== last) { last = r.stage; if (process.env.SHOTS) await shot('play_s' + r.stage); } if (r.done) break; }
   console.log(JSON.stringify(await ev(() => ({ ...__log, stats: __G.combat.stats, simMsPerFrame: (() => { const t = performance.now(); __G.test.step(2); return (performance.now() - t) / 120; })() }))));
 };

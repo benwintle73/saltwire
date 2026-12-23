@@ -1,14 +1,11 @@
 // THE MAP. Single source of truth for gameplay geometry: colliders, cover, spawns, objectives, light anchors.
 // Metres. +Y up. Player starts at z=+50 and fights north (toward -Z) to the quay at z=-50. x: west(-) east(+).
-const boxes = [], covers = [];
-const box = (kind, x, z, hx, hz, h, o = {}) => { const y0 = o.y0 || 0; const b = { kind, x, z, y: y0 + h / 2, hx, hz, hy: h / 2, yaw: 0, surface: 'metal', ...o }; boxes.push(b); return b; };
-// 40ft container = 12.19 x 2.44 x 2.59. axis 'z' or 'x'. level = stack height index.
-const C40 = [1.22, 6.095, 2.59]; let cid = 0;
-const cont = (x, z, axis = 'z', level = 0, o = {}) => box(o.kind || 'container40', x, z, axis === 'z' ? C40[0] : C40[1], axis === 'z' ? C40[1] : C40[0], C40[2], { y0: level * 2.6, axis, level, id: 'c' + cid++, ...o });
-const cont20 = (x, z, axis = 'z', level = 0, o = {}) => box('container20', x, z, axis === 'z' ? 1.22 : 3.03, axis === 'z' ? 3.03 : 1.22, 2.59, { y0: level * 2.6, axis, level, id: 'c' + cid++, ...o });
+import { makeKit, coversOf } from './kit.js';
+const { boxes, box, cont, cont20 } = makeKit();
 
 // ---- perimeter ----
-box('wall', -30.3, 2, .3, 53, 4, { surface: 'concrete' }); box('wall', 30.3, 2, .3, 53, 4, { surface: 'concrete' });
+// the wall to the rail yard has two gaps: z 2..9 and z -27..-20
+box('wall', -30.3, 32, .3, 23, 4, { surface: 'concrete' }); box('wall', -30.3, -9, .3, 11, 4, { surface: 'concrete' }); box('wall', -30.3, -39, .3, 12, 4, { surface: 'concrete' }); box('wall', 30.3, 2, .3, 53, 4, { surface: 'concrete' });
 box('wall', 0, 54.3, 30, .3, 4, { surface: 'concrete' });
 // ---- A. gatehouse z 54..36 ----
 box('guardbooth', -5, 43, 1.6, 2, 3, { surface: 'metal' });
@@ -52,15 +49,31 @@ box('mast', -14, -29.35, .3, .3, 9);
 cont(-20, -36, 'x'); cont(-20, -36, 'x', 1); cont20(-24, -43, 'z'); cont20(17, -34, 'x'); cont20(17, -34, 'x', 1); cont20(25, -40, 'z');
 box('barrier', -9.4, -33, 1.5, .3, 1.05, { surface: 'concrete', yaw: .2 }); box('barrier', 1.6, -31.5, 1.5, .3, 1.05, { surface: 'concrete' }); box('crate', 7.6, -36, .8, .8, 1.3, { surface: 'wood', yaw: .3 }); box('spool', -4.4, -38.4, .95, .6, 1.5, { surface: 'wood' }); box('barrier', 11.4, -41, 1.5, .3, 1.05, { surface: 'concrete', yaw: -.2 }); box('drums', -13, -42, .75, .6, 1.0, {}); box('winch', -1.5, -45, 1.1, .8, 1.3, {}); box('crate', 4.6, -43.6, .8, .8, 1.3, { surface: 'wood' });
 
-// covers: auto-derived around every low/tall solid that can hide a man
-for (const b of boxes) {
-  if (b.y - b.hy > .3 || b.see || b.kind === 'wall' || b.y + b.hy < .9 || Math.max(b.hx, b.hz) < .5) continue; const low = b.y + b.hy < 1.5, cs = Math.cos(b.yaw), sn = Math.sin(b.yaw), G = .55;
-  const put = (lx, lz, nx, nz, peek) => covers.push({ x: b.x + lx * cs + lz * sn, z: b.z - lx * sn + lz * cs, nx: nx * cs + nz * sn, nz: -nx * sn + nz * cs, low, peek }); // n = direction from cover spot toward the object (the protected side)
-  if (low) { for (const s of [1, -1]) { if (b.hx > .5) put(0, s * (b.hz + G), 0, -s, 'over'); if (b.hz > .5) put(s * (b.hx + G), 0, -s, 0, 'over'); } }
-  else { for (const s of [1, -1]) for (const e of [1, -1]) { put(e * (b.hx - .3), s * (b.hz + G), 0, -s, e * s > 0 ? 'right' : 'left'); put(s * (b.hx + G), e * (b.hz - .3), -s, 0, e * s > 0 ? 'left' : 'right'); } }
-}
+// ---- E. rail yard x -66..-30, z 39..-50. Three tracks run north-south at x -40, -46.5 and -53. The substation in the north-west corner feeds the crane.
+box('wall', -66.3, -5.5, .3, 45, 4, { surface: 'concrete' }); box('wall', -48.3, 39.3, 18, .3, 4, { surface: 'concrete' }); box('quayRail', -48, -49.8, 18, .1, 1.1, { see: true });
+const wagon = (kind, x, z, h, hz = 6.5, o = {}) => box(kind, x, z, 1.4, hz, h, o);
+wagon('boxcar', -40, 24, 3.9); wagon('boxcar', -40, -8, 3.9); wagon('tankcar', -40, -24, 3.7);
+wagon('flatcar', -46.5, 28, 1.2); wagon('boxcar', -46.5, 11, 3.9); wagon('loco', -46.5, -6, 4.1, 8); wagon('flatcar', -46.5, -24.5, 1.2, 6);
+wagon('tankcar', -53, 23, 3.7); wagon('boxcar', -53, 4, 3.9); wagon('flatcar', -53, -12, 1.2);
+for (const x of [-40, -46.5, -53]) box('buffer', x, -35.5, 1.2, .45, 1.15, {});
+// loco shed x -65.5..-57, z 12..33: open at both ends, side door on the east at z 20..24
+const shed = (x, z, hx, hz, h = 6.5, o = {}) => box('shed', x, z, hx, hz, h, { surface: 'metal', nocover: true, ...o });
+shed(-57, 16, .15, 4); shed(-57, 28.5, .15, 4.5); shed(-57, 22, .15, 2, 2.9, { y0: 3.6, part: 'lintel' }); shed(-65.6, 22.5, .15, 10.5); shed(-61.3, 22.5, 4.3, 10.5, .2, { y0: 6.5, part: 'roof' });
+shed(-64.2, 12, 1.4, .15); shed(-58.2, 12, 1.2, .15); shed(-64.2, 33, 1.4, .15); shed(-58.2, 33, 1.2, .15); shed(-61.1, 12, 1.7, .15, 2.4, { y0: 4.1, part: 'lintel' }); shed(-61.1, 33, 1.7, .15, 2.4, { y0: 4.1, part: 'lintel' });
+box('workbench', -64.6, 26, .5, 2, 1.0, {}); box('wheelset', -60, 17, .75, 1.3, 1.1, {}); box('crate', -59, 29.5, .8, .8, 1.3, { surface: 'wood', yaw: .2 }); box('drums', -63.6, 15.5, .75, .6, 1, {});
+// dressing and cover
+box('signalbox', -34.4, 17, 1.5, 2.2, 3.1, {}); box('sleepers', -34.6, 27, .8, 1.4, 1.1, { surface: 'wood' }); box('sleepers', -43.3, 2.2, 1.4, .8, 1.1, { surface: 'wood', yaw: .15 }); box('sleepers', -57.5, -4, 1.4, .8, 1.1, { surface: 'wood', yaw: -.2 });
+box('barrier', -35, 1.2, 1.5, .3, 1.05, { surface: 'concrete', yaw: .5 }); box('barrier', -34.6, -14, 1.5, .3, 1.05, { surface: 'concrete' }); box('barrier', -43.2, -19, .3, 1.5, 1.05, { surface: 'concrete' }); box('barrier', -49.8, -19.5, 1.2, .3, 1.05, { surface: 'concrete' });
+box('spool', -49.7, 18, .95, .6, 1.5, { surface: 'wood', yaw: .6 }); box('crate', -36, -24, .8, .8, 1.3, { surface: 'wood', yaw: .3 }); box('pallets', -49.8, 33, .65, .65, 1.3, { surface: 'wood' }); box('drums', -56.6, -20.5, .75, .6, 1, {}); box('generator', -61.5, 4, 1, 1.8, 1.7, {});
+cont20(-62, -14, 'z'); cont20(-35, -40, 'x'); cont20(-35, -40, 'x', 1); box('barrier', -43, -40.5, 1.5, .3, 1.05, { surface: 'concrete', yaw: .2 }); box('crate', -47.6, -43, .8, .8, 1.3, { surface: 'wood' });
+// substation x -65..-53, z -46..-28: mesh fence with openings on the east (z -36..-32) and south (x -61..-57)
+box('fence', -53, -30, .06, 2, 2.6, { see: true }); box('fence', -53, -41, .06, 5, 2.6, { see: true }); box('fence', -55, -28, 2, .06, 2.6, { see: true }); box('fence', -63, -28, 2, .06, 2.6, { see: true }); box('fence', -59, -46, 6, .06, 2.6, { see: true });
+box('transformer', -62.4, -33, 1.3, 1.7, 2.7, {}); box('transformer', -56.4, -42.4, 1.7, 1.3, 2.7, {}); box('switchgear', -60, -40.6, 1.7, .45, 2.1, {}); box('barrier', -57, -32.4, 1.5, .3, 1.05, { surface: 'concrete' });
+
+const covers = coversOf(boxes);
 export const layout = {
-  boxes, covers, bounds: { x0: -30, x1: 30, z0: -49.7, z1: 54 },
+  id: 1, name: 'Terminal 9', mission: 'Low Water',
+  boxes, covers, bounds: { x0: -66, x1: 30, z0: -49.7, z1: 54 },
   start: { p: [-3, 0, 51], yaw: 0 }, crane: { x0: -15, x1: 9.6, z: -10, halfSpan: 6, height: 14, load: { from: [-2.7, 9.5, -17.5], to: [3.2, 1.25, -14.5] } },
   waterY: -2.2, ship: { x: 4, z: -63, len: 90, beam: 20, deckY: 5, gangway: { x: 9, z0: -49.6, z1: -53, y1: 1.6 } },
   // colours: linear-ish hex. type: flood (tall mast LED/sodium spot), wall (caged lamp), strip (tube), beacon (rotating amber), sign, fire
@@ -75,15 +88,21 @@ export const layout = {
     { id: 'gateE', type: 'wall', p: [16.8, 4.6, 49], t: [8, 0, 44], color: '#ffb066' }, { id: 'hullW', type: 'wall', p: [-9, 4.2, -49.3], t: [-9, 2, -53], color: '#d8ecff' }, { id: 'hullE', type: 'wall', p: [18, 4.2, -49.3], t: [18, 2, -53], color: '#d8ecff' },
     { id: 'tunnelWork', type: 'work', p: [-12.2, 1.75, 19.9], t: [-1.3, 1.0, 20.2], color: '#ffb066', key: true }, // work lamp on the crate, shining through the walk-through container
     { id: 'canyonWork', type: 'work', p: [-11.7, 2.7, 20.3], t: [-9, 0, 31.5], color: '#ffd2a0', key: true }, // second head on the same crate, low and facing the approach: long body shadows
+    // rail yard. power: comes on with the substation (level.setPower), dim emergency glow before that
+    { id: 'railS', type: 'flood', p: [-43.2, 10, 34], t: [-43, 0, 22], color: '#ffb066', key: true }, { id: 'railMid', type: 'flood', p: [-49.8, 10, -1], t: [-44, 0, 6], color: '#ffd9a8', key: true, power: true }, { id: 'railN', type: 'flood', p: [-49.5, 10, -32], t: [-46, 0, -22], color: '#d8ecff', key: true, power: true },
+    { id: 'shedIn', type: 'strip', p: [-61.2, 5.9, 22], t: [-61.2, 0, 22], color: '#e8f4ff' }, { id: 'subst', type: 'wall', p: [-60, 3.4, -41.1], t: [-60, 0, -36], color: '#ff5a3a' }, { id: 'signal', type: 'sign', p: [-34.4, 2.6, 14.7], t: [-34.4, 2.6, 8], color: '#35d6ff', w: 2.2, h: .6 },
     { id: 'signGate', type: 'sign', p: [-14, 2.5, 37.15], t: [-14, 2.5, 30], color: '#ff4a30', w: 2.4, h: .7 }, { id: 'signLane', type: 'sign', p: [-14.5, 3.6, 28.6], t: [-9, 3.6, 28.6], color: '#35d6ff', w: 2.6, h: .8 },
     { id: 'signPlaza', type: 'sign', p: [15.75, 5.6, -16], t: [8, 5.6, -16], color: '#35d6ff', w: 5, h: 1.1 }, { id: 'signQuay', type: 'sign', p: [16.9, 3.9, -35.35], t: [16.9, 3.9, -44], color: '#ff4a30', w: 3, h: .8 },
   ],
-  objectives: { hut: { p: [-2.7, 0, -9.6], r: 1.7 }, extract: { p: [9, 0, -48.2], r: 2.2 } },
+  zones: [{ id: 'yard', x0: -66, x1: 30, z0: -50, z1: 54 }], menuCam: [-9.4, 2.1, 37, 9],
+  objectives: { power: { p: [-60, 0, -39.3], r: 1.6 }, hut: { p: [-2.7, 0, -9.6], r: 1.7 }, extract: { p: [9, 0, -48.2], r: 2.2 } },
   // spawns per squad: [x,z,yawDeg,role?]. Enemies are placed out of the player's sight or as patrols.
   squads: {
     gate: { patrol: [[-9, 27, 0, [[-9, 27], [-10, 20]]], [-11.6, 21, 0, [[-11.6, 21], [-12, 10]]], [6.5, 26, 0, [[6.5, 26], [6.5, 12]]]] },
     canyon: { alert: [[-9, 6, 0], [7, 5, 0], [-26, 8, 0], [22, 17, 0]] },
     plaza: { guard: [[-10, -6, 0], [3, -5, 0], [-3, -14, 0], [12, -9, 0]] },
+    rail1: { guard: [[-36, -2, 90], [-43.4, 14, 90], [-43.2, -11, 90], [-50, 8, 90]] }, rail2: { alert: [[-56, 8, 270], [-61, 14, 270], [-50, -28, 0], [-43, -29, 0]] }, sub: { guard: [[-57.5, -30.5, 0], [-55, -36, 270], [-63, -43, 180]] },
+    back1: { alert: [[-44, -44, 0], [-34, -31, 0], [-36, 30, 180]] }, back2: { alert: [[-10, -4, 90], [3, -5, 90], [-20, 1, 90]] },
     wave1: { alert: [[-26, -25, 180], [-22, -26, 180], [22, -29, 180]] }, wave2: { alert: [[23, -23, 180], [24, 2, 180], [-27, 1, 90], [0, -30, 180]] }, wave3: { alert: [[-26, -26, 180], [8, -30, 180], [22, -28, 180], [-9, -30, 180]] },
     quay: { guard: [[-6, -41, 180], [6, -40, 180], [14, -45, 180], [-14, -46, 180], [21, -44, 180]] },
   },

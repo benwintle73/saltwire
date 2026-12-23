@@ -26,6 +26,6 @@ export class Input {
   // semantic actions — the only thing game code should read
   get fire() { return this.has('Mouse0'); } get firePressed() { return this.hit('Mouse0'); } get ads() { return this.has('Mouse2'); }
   get reload() { return this.hit('KeyR'); } get use() { return this.has('KeyE', 'KeyF'); }
-  get slot() { return this.hit('Digit1') ? 0 : this.hit('Digit2') ? 1 : (this.enabled && (this.wheel || this.hit('KeyQ'))) ? 'next' : null; }
+  get slot() { return this.hit('Digit1') ? 0 : this.hit('Digit2') ? 1 : this.hit('Digit3') ? 2 : (this.enabled && (this.wheel || this.hit('KeyQ'))) ? 'next' : null; }
   endFrame() { this.pressed.clear(); this.dx = this.dy = 0; this.wheel = 0; }
 }

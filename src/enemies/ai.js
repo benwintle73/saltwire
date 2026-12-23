@@ -11,7 +11,7 @@ export class Director {
   constructor(G, nav) {
     this.G = G; this.nav = nav; this.list = []; this.covers = G.layout.covers.filter(c => nav.ok(c.x, c.z) || nav.clear[nav.cell(c.x, c.z)] > .3).map((c, i) => { // peek spot: step out past the edge (tall) or stand up (low)
       const rx = -c.nz, rz = c.nx, s = c.peek === 'right' ? 1 : c.peek === 'left' ? -1 : 0; return { i, x: c.x, z: c.z, nx: c.nx, nz: c.nz, low: c.low, side: s, px: c.x + rx * s * .72 - (s ? c.nx * .12 : 0), pz: c.z + rz * s * .72 - (s ? c.nz * .12 : 0), owner: null, hot: 0, score: 0 };
-    }).filter(c => nav.near(c.x, c.z) >= 0 && c.x > -29.6 && c.x < 29.6 && (!c.side || nav.ok(c.px, c.pz)));
+    }).filter(c => nav.near(c.x, c.z) >= 0 && c.x > G.layout.bounds.x0 + .4 && c.x < G.layout.bounds.x1 - .4 && (!c.side || nav.ok(c.px, c.pz)));
     this.top = []; this.reset(); this.player = { x: 0, z: 0, eye: 1.6, speed: 0, seen: false, reload: false };
     G.events.on('weapon:fire', () => this.noise(48)); G.events.on('player:step', e => { if (!e.crouch) this.noise(e.sprint ? 10 : 5); });
     G.events.on('impact', e => { if (e.source === 'player') for (const q of this.list) if (q.alive) { const d = Math.hypot(e.point.x - q.pos.x, e.point.z - q.pos.z); if (d < 1.7 && e.point.y < 2.6) q.suppress = Math.min(3, q.suppress + (1.7 - d) * .42); } });
